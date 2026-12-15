@@ -1,22 +1,21 @@
 <div align="center">
 
-<img src="assets/images/discfast-icon.png" width="110" alt="DiscFast" />
+<img src=".assets/banner.png" alt="DiscFast" width="100%" />
 
-# DiscFast
+<br />
 
-![Versión](https://img.shields.io/badge/versión-0.5.1-fb7185?style=flat-square)
-![Plataforma](https://img.shields.io/badge/Windows-10%20%7C%2011-4fd1ff?style=flat-square)
-![Idioma](https://img.shields.io/badge/idioma-castellano-ffb454?style=flat-square)
-![Rust](https://img.shields.io/badge/hecho%20con-Rust%20%2B%20iced-ff8a5c?style=flat-square)
-![RAM](https://img.shields.io/badge/RAM-~30%20MB-34e0a1?style=flat-square)
-![Licencia](https://img.shields.io/badge/licencia-GPL--3.0-a06bff?style=flat-square)
+![Versión](https://img.shields.io/badge/versión-0.5.1-fb7185?style=flat-square&labelColor=150f14)
+![Plataforma](https://img.shields.io/badge/Windows-10%20%7C%2011-5fd7ff?style=flat-square&labelColor=150f14)
+![Idioma](https://img.shields.io/badge/idioma-castellano-ffb454?style=flat-square&labelColor=150f14)
+![NitroFAST](https://img.shields.io/badge/NitroFAST-incluido-a06bff?style=flat-square&labelColor=150f14)
+![RAM](https://img.shields.io/badge/RAM-~30%20MB-34e0a1?style=flat-square&labelColor=150f14)
+![Rust](https://img.shields.io/badge/hecho%20con-Rust%20%2B%20iced-ff8a5c?style=flat-square&labelColor=150f14)
+![Licencia](https://img.shields.io/badge/licencia-GPL--3.0-5b8dff?style=flat-square&labelColor=150f14)
 
 **Discord nativo, ligero y en castellano.**
 Sin navegador dentro: arranca al instante, gasta unos 30 MB de RAM y trae NitroFAST de serie.
 
 <sub><a href="#-english">English below</a></sub>
-
-<img src="docs/capturas/servidor.jpg" alt="DiscFast en un servidor" width="880" />
 
 </div>
 
@@ -34,8 +33,10 @@ Si sabes usar Discord, ya sabes usar DiscFast. Y todo en **castellano** desde el
 arranque.
 
 <p align="center">
-  <img src="docs/capturas/inicio-sesion.jpg" width="49%" alt="Inicio de sesión con código QR">
+  <img src="docs/capturas/servidor.jpg" width="49%" alt="DiscFast en un servidor">
   <img src="docs/capturas/mensajes-directos.jpg" width="49%" alt="Mensajes directos">
+  <img src="docs/capturas/inicio-sesion.jpg" width="49%" alt="Inicio de sesión con código QR">
+  <img src="docs/capturas/ajustes-voz.jpg" width="49%" alt="Ajustes de voz y vídeo">
 </p>
 
 ## 📥 Descarga
@@ -63,10 +64,6 @@ Busca la última versión en **[Releases](../../releases/latest)**:
 | 🧩 **Plugins y temas** | Tienda de plugins en sandbox (sin acceso a tu cuenta) y tienda de temas |
 | 🔄 **Actualizaciones firmadas** | Busca versiones nuevas en este repositorio y solo instala las firmadas con la clave de DiscFast |
 | 🛡️ **Sin telemetría** | Nada de analíticas ni informes: tu cuenta solo habla con Discord |
-
-<p align="center">
-  <img src="docs/capturas/ajustes-voz.jpg" width="70%" alt="Ajustes de voz y vídeo">
-</p>
 
 ## ⚠️ Antes de usarlo
 
