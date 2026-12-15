@@ -18,7 +18,7 @@ sign() {
   minisign -S -s "$2.key" -m "$1" -x "$1.minisig" -t "yapfast $3 SHA256SUMS.txt" -c "signature from the $2 test key"
   rm "$1"
 }
-setup=Yapfast-0.4.1-windows-x64-setup.exe appimage=Yapfast-0.4.1-x86_64.AppImage
+setup=DiscFast-0.4.1-windows-x64-setup.exe appimage=Yapfast-0.4.1-x86_64.AppImage
 # What install.rs's tests serve as SHA256SUMS.txt.
 sign installer stable v0.4.1 "$(sum $'#!/bin/sh\nexit 0\n')  $setup"$'\n'
 sign mismatched stable v0.4.1 "$(sum 'what was published')  $setup"$'\n'
