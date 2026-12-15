@@ -17,7 +17,7 @@ gh release view %TAG% --repo %REPO% >nul 2>nul && (echo [DiscFast] %TAG% ya esta
 rem Las notas: la seccion "## vX.Y.Z" de CHANGELOG.md, hasta la siguiente.
 powershell -NoProfile -Command "$t = Get-Content CHANGELOG.md -Raw -Encoding UTF8; $m = [regex]::Match($t, '(?ms)^## %TAG%\b.*?(?=^## v|\z)'); if (-not $m.Success) { exit 1 }; [IO.File]::WriteAllText('target\release-notes.md', $m.Value.Trim())" || (echo [DiscFast] CHANGELOG.md no tiene la seccion "## %TAG%". & goto :fail)
 
-call build.bat || goto :fail
+call "%~dp0build.bat" || goto :fail
 
 cd dist
 powershell -NoProfile -Command "$l = Get-ChildItem *.exe | ForEach-Object { '{0}  {1}' -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name }; [IO.File]::WriteAllText('SHA256SUMS.txt', ($l -join \"`n\") + \"`n\")" || goto :fail
