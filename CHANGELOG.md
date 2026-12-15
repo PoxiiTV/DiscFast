@@ -4,6 +4,7 @@
 
 ### 🇪🇸 Español
 - **Se actualiza sola**: cuando sale una versión nueva, DiscFast la instala y se reinicia (nunca en mitad de una llamada). Se puede desactivar en Ajustes → Acerca de.
+- **Los mensajes ya no se traducen**: lo que escribe la gente se veía a veces cambiado (por ejemplo, «no se» salía como «sin se»). Solo se traduce la interfaz.
 - **Pantalla completa de los directos arreglada**: con la ventana maximizada se quedaba la barra de tareas y bandas negras a los lados.
 - **Enlaces de descarga fijos**: `DiscFast-windows-x64-setup.exe` y `DiscFast-windows-x64-portable.exe` en cada versión.
 - **NitroFAST tiene su propia sección** en Ajustes, con icono de gema: qué hace y su interruptor, a la vista.
@@ -12,6 +13,7 @@
 
 ### 🇬🇧 English
 - **Updates itself**: when a new version is out, DiscFast installs it and restarts (never in the middle of a call). It can be turned off in Settings → About.
+- **Messages are no longer translated**: what people write sometimes showed changed (for example, "no se" showed as "sin se"). Only the interface is translated.
 - **Stream full screen fixed**: with the window maximized, the taskbar stayed and black bars showed at the sides.
 - **Fixed download links**: `DiscFast-windows-x64-setup.exe` and `DiscFast-windows-x64-portable.exe` in every version.
 - **NitroFAST has its own section** in Settings, with a gem icon: what it does and its switch, in plain sight.

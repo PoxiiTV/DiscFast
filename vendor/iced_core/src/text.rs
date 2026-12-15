@@ -16,9 +16,10 @@ use std::borrow::Cow;
 use std::hash::{Hash, Hasher};
 use std::sync::OnceLock;
 
-// DiscFast port: a translator for the interface's text. Text and Span pass
-// their fragment through it, so labels written in English show translated;
-// see vendor/iced_core/README.discfast.md.
+// DiscFast port: a translator for the interface's text. Text passes its
+// fragment through it, so labels written in English show translated. Span
+// doesn't: rich text is how messages draw, and what people write is never
+// translated. See vendor/iced_core/README.discfast.md.
 static TRANSLATOR: OnceLock<fn(&str) -> Option<Cow<'static, str>>> = OnceLock::new();
 
 /// Sets the translator once, at startup; later calls are ignored.
@@ -433,7 +434,7 @@ impl<'a, Link, Font> Span<'a, Link, Font> {
     /// Creates a new [`Span`] of text with the given text fragment.
     pub fn new(fragment: impl IntoFragment<'a>) -> Self {
         Self {
-            text: translate(fragment.into_fragment()),
+            text: fragment.into_fragment(),
             ..Self::default()
         }
     }

@@ -123,6 +123,10 @@ fn table() -> &'static Table {
         let mut exact = HashMap::with_capacity(pairs.len());
         let mut templates = Vec::new();
         for (english, spanish) in pairs {
+            if english.contains("{}") && short(english) {
+                // "no {}" would turn someone's "no se" into "sin se".
+                continue;
+            }
             if english.contains("{}") {
                 templates.push(Template {
                     parts: english.split("{}").collect(),
@@ -150,6 +154,17 @@ fn table() -> &'static Table {
             by_first,
         }
     })
+}
+
+/// A template with so few words of its own (fewer than five letters) that
+/// ordinary text matches it: left out of the table.
+fn short(english: &str) -> bool {
+    english
+        .replace("{}", "")
+        .bytes()
+        .filter(u8::is_ascii_alphabetic)
+        .count()
+        < 5
 }
 
 /// A template that starts and ends with a hole and has few letters between,
@@ -241,6 +256,15 @@ mod tests {
         );
         assert_eq!(template("{} members", "{} miembros").fill("members", &exact), None);
         assert_eq!(template("Hi {}", "Hola {}").fill("Bye Ann", &exact), None);
+    }
+
+    #[test]
+    fn short_templates_are_left_out() {
+        assert!(short("no {}"));
+        assert!(short("{} and {}"));
+        assert!(short("the {}"));
+        assert!(!short("{} members"));
+        assert!(!short("Today at {}"));
     }
 
     #[test]
