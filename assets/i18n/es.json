@@ -513,6 +513,7 @@
  "A message is required": "El mensaje es obligatorio",
  "A name, avatar, banner and bio for one server.": "Un nombre, avatar, banner y biografía para un servidor.",
  "A new code is generated when people join or leave this call. Compare it with the others in the call: everyone sees the same numbers.": "Se genera un código nuevo cuando alguien se une o sale de esta llamada. Compáralo con los demás de la llamada: todos veis los mismos números.",
+ "A new version installs by itself and DiscFast restarts, never during a call.": "Las versiones nuevas se instalan solas y DiscFast se reinicia, nunca durante una llamada.",
  "A nickname can be up to {} characters.": "Un apodo puede tener hasta {} caracteres.",
  "A packet of your own, in hex, sent first (optional)": "Un paquete propio, en hexadecimal, enviado primero (opcional)",
  "A participant's audio key was refused. They may need to verify their device.": "Se ha rechazado la clave de audio de un participante. Puede que tenga que verificar su dispositivo.",

@@ -168,6 +168,11 @@ pub struct Call {
     /// whether the desktop had it so already, in which case leaving keeps
     /// it so.
     pub screen: Option<(iced::window::Id, bool)>,
+    /// The window was maximized as the large tile went full screen: it
+    /// comes back maximized. Windows keeps a maximized window at the
+    /// desktop's work area when it's made full screen, so it's
+    /// unmaximized first (see [`fit_screen`]).
+    pub screen_maximized: bool,
     /// The tiles popped out, each in a window of its own.
     pub popouts: Vec<popout::Popout>,
 }
@@ -866,16 +871,22 @@ pub fn fit_screen(app: &mut App) -> Task<Message> {
         (_, Some(id)) => {
             let already = app.shell.full_screen;
             app.call.screen = Some((id, already));
+            app.call.screen_maximized = !already && app.shell.maximized;
             if already {
                 Task::none()
+            } else if app.call.screen_maximized {
+                window::maximize(id, false).chain(window::set_mode(id, window::Mode::Fullscreen))
             } else {
                 window::set_mode(id, window::Mode::Fullscreen)
             }
         }
         (Some((made, already)), None) => {
             app.call.screen = None;
+            let maximized = std::mem::take(&mut app.call.screen_maximized);
             if already || window != Some(made) {
                 Task::none()
+            } else if maximized {
+                window::set_mode(made, window::Mode::Windowed).chain(window::maximize(made, true))
             } else {
                 window::set_mode(made, window::Mode::Windowed)
             }

@@ -75,7 +75,24 @@ pub fn updates_heard(app: &mut App) -> Task<Message> {
         return app.quit();
     }
     let choices = update_choices(app);
-    if app.announce_updates && updates.shown(&choices).status != UpdateStatus::Checking {
+    let shown = updates.shown(&choices);
+    // DiscFast: with Install updates automatically on, a release found
+    // installs at once, and `ready` above restarts on it. Not during a call,
+    // which a restart would cut; the next look, six hours on, tries again.
+    // ponytail: no retry as the call ends; add one if updates wait too long.
+    let prefs = &app.layout.prefs;
+    if prefs.check_for_updates
+        && prefs.auto_install_updates
+        && shown.status == UpdateStatus::Available
+        && shown.can_install
+        && !shown.installing
+        && !app.client.state().voice.active()
+    {
+        tracing::info!(release = %shown.latest, "installing the update by itself");
+        updates.install(&choices);
+        return Task::none();
+    }
+    if app.announce_updates && shown.status != UpdateStatus::Checking {
         app.announce_updates = false;
         announce_update(app, updates.offered(&choices));
     }

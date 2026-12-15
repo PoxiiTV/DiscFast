@@ -84,7 +84,7 @@ vacío) y en la rama `discfast`. Si no lo está, avisa y no hagas nada.
    cmd /c "scripts\discfast-env.bat && cargo test --locked --profile fast -p yapfast-iced-kit i18n"
    cmd /c "scripts\discfast-env.bat && cargo test --locked --profile fast --bin discfast update::"
    cmd /c "build.bat < nul"
-   dist\DiscFast-X.Y.Z-windows-x64-portable.exe --smoke-test
+   dist\DiscFast-windows-x64-portable.exe --smoke-test
    ```
    El build tarda de 10 a 25 minutos y deja en `dist\` el portable y el
    instalador. `--smoke-test` debe terminar con `build check passed`.

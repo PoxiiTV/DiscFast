@@ -21,7 +21,7 @@ copy /y target\release\discfast.exe "%OUT%\" >nul || goto :fail
 copy /y target\release\yapfast-plugins.exe "%OUT%\" >nul || goto :fail
 copy /y LICENSE "%OUT%\LICENSE.txt" >nul || goto :fail
 
-copy /y target\release\discfast.exe "dist\DiscFast-%VERSION%-windows-x64-portable.exe" >nul || goto :fail
+copy /y target\release\discfast.exe "dist\DiscFast-windows-x64-portable.exe" >nul || goto :fail
 
 set "ISCC=%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe"
 if not exist "%ISCC%" (echo [DiscFast] Sin Inno Setup 6: solo portable. & goto :done)

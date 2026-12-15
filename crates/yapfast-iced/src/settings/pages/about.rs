@@ -73,20 +73,16 @@ impl<'a> Page<'a> {
                 .view(look),
             )
             .push(
-                self.switch(
-                    Key::Nightlies,
-                    prefs.update_nightlies,
-                    prefs
-                        .check_for_updates
-                        .then(|| pref(Pref::Nightlies(!prefs.update_nightlies))),
-                )
-                .off((!prefs.check_for_updates).then_some("Update checks are turned off."))
-                .view(look),
-            )
-            .push(
                 form::setting("Install updates automatically")
-                    .off(Some("Not available yet."))
-                    .switch(theme, false, None)
+                    .hint("A new version installs by itself and DiscFast restarts, never during a call.")
+                    .off((!prefs.check_for_updates).then_some("Update checks are turned off."))
+                    .switch(
+                        theme,
+                        prefs.auto_install_updates,
+                        prefs.check_for_updates.then(|| {
+                            pref(Pref::AutoInstallUpdates(!prefs.auto_install_updates))
+                        }),
+                    )
                     .view(look),
             );
         let credits = text(concat!(

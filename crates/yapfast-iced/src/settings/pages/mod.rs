@@ -122,6 +122,7 @@ pub enum Pref {
     ShowIdle(bool),
     HideBlocked(bool),
     CheckUpdates(bool),
+    AutoInstallUpdates(bool),
     Nightlies(bool),
     OpenOnStartup(bool),
     StartMinimized(bool),
@@ -490,6 +491,13 @@ impl Settings {
                 cx.layout.hide_blocked = on;
                 cx.keep("hide_blocked", on);
                 cx.dispatch(Action::HideBlocked(on));
+            }
+            Pref::AutoInstallUpdates(on) => {
+                prefs.auto_install_updates = on;
+                cx.keep("auto_install_updates", on);
+                if on {
+                    cx.request(Request::LookForUpdates(true));
+                }
             }
             Pref::CheckUpdates(on) => {
                 prefs.check_for_updates = on;

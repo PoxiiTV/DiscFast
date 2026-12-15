@@ -4,7 +4,7 @@
 
 <br />
 
-![Versión](https://img.shields.io/badge/versión-0.5.2-fb7185?style=flat-square&labelColor=150f14)
+![Versión](https://img.shields.io/badge/versión-0.5.3-fb7185?style=flat-square&labelColor=150f14)
 ![Plataforma](https://img.shields.io/badge/Windows-10%20%7C%2011-5fd7ff?style=flat-square&labelColor=150f14)
 ![Idioma](https://img.shields.io/badge/idioma-castellano-ffb454?style=flat-square&labelColor=150f14)
 ![NitroFAST](https://img.shields.io/badge/NitroFAST-incluido-a06bff?style=flat-square&labelColor=150f14)
@@ -41,12 +41,14 @@ arranque.
 
 ## 📥 Descarga
 
-Busca la última versión en **[Releases](../../releases/latest)**:
+Siempre la última versión, con un clic:
 
-| Archivo | Para qué |
+| Descarga | Para qué |
 |---|---|
-| `DiscFast-0.5.2-windows-x64-setup.exe` | **Instalador.** Accesos directos, enlaces `discord://` opcionales y **actualizaciones automáticas** |
-| `DiscFast-0.5.2-windows-x64-portable.exe` | **Portable.** Un solo `.exe`: lo abres y listo (sin plugins, que necesitan el instalador) |
+| **[⬇️ Instalador](https://github.com/PoxiiTV/DiscFast/releases/latest/download/DiscFast-windows-x64-setup.exe)** | Accesos directos, enlaces `discord://` opcionales y **se actualiza solo** |
+| **[⬇️ Portable](https://github.com/PoxiiTV/DiscFast/releases/latest/download/DiscFast-windows-x64-portable.exe)** | Un solo `.exe`: lo abres y listo (sin plugins, que necesitan el instalador) |
+
+Todas las versiones y sus novedades, en **[Releases](../../releases)**.
 
 > 🔐 Inicia sesión con el **código QR** desde el móvil: es lo más seguro y no te cierra la
 > sesión de la app del móvil. Tu sesión se guarda en el Administrador de credenciales de Windows.
@@ -119,8 +121,8 @@ about **30 MB of RAM** against ~700 MB for the official app, and a Spanish inter
 - **Discord's original sounds** with one button, downloaded from Discord on your PC.
 - **Themes** with an app icon in each theme's colour, signed **auto-updates** from this
   repository, sandboxed **plugins**, and **no telemetry**.
-- Download the installer or the single-file portable from
-  **[Releases](../../releases/latest)**. Build with `build.bat`; publish with `release.bat`.
+- Download the latest [installer](https://github.com/PoxiiTV/DiscFast/releases/latest/download/DiscFast-windows-x64-setup.exe)
+  or [single-file portable](https://github.com/PoxiiTV/DiscFast/releases/latest/download/DiscFast-windows-x64-portable.exe). Build with `build.bat`; publish with `release.bat`.
 
 Discord's Terms don't allow third-party clients: using one carries a (low) risk of
 account action.

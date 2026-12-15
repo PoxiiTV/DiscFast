@@ -1,13 +1,19 @@
 # Changelog
 
-## v0.5.2
+## v0.5.3
 
 ### 🇪🇸 Español
+- **Se actualiza sola**: cuando sale una versión nueva, DiscFast la instala y se reinicia (nunca en mitad de una llamada). Se puede desactivar en Ajustes → Acerca de.
+- **Pantalla completa de los directos arreglada**: con la ventana maximizada se quedaba la barra de tareas y bandas negras a los lados.
+- **Enlaces de descarga fijos**: `DiscFast-windows-x64-setup.exe` y `DiscFast-windows-x64-portable.exe` en cada versión.
 - **NitroFAST tiene su propia sección** en Ajustes, con icono de gema: qué hace y su interruptor, a la vista.
 - **Explicaciones más cortas** en los ajustes de NitroFAST y Sonidos de Discord; el detalle, en el botón ⓘ.
 - **Traducción más fina**: los textos de la interfaz se traducen de forma coherente en todos los componentes.
 
 ### 🇬🇧 English
+- **Updates itself**: when a new version is out, DiscFast installs it and restarts (never in the middle of a call). It can be turned off in Settings → About.
+- **Stream full screen fixed**: with the window maximized, the taskbar stayed and black bars showed at the sides.
+- **Fixed download links**: `DiscFast-windows-x64-setup.exe` and `DiscFast-windows-x64-portable.exe` in every version.
 - **NitroFAST has its own section** in Settings, with a gem icon: what it does and its switch, in plain sight.
 - **Shorter explanations** for the NitroFAST and Discord sounds settings; the details are behind the ⓘ button.
 - **Finer translation**: interface text is translated the same way across every component.

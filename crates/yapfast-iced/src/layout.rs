@@ -445,6 +445,10 @@ pub struct Prefs {
     /// releases unless the person turned it off.
     #[serde(default = "on")]
     pub check_for_updates: bool,
+    /// DiscFast: a newer release found installs by itself (never during a
+    /// call) and the app restarts on it.
+    #[serde(default = "on")]
+    pub auto_install_updates: bool,
     pub update_nightlies: bool,
     pub skipped_update: Option<String>,
     pub announced_update: Option<String>,
