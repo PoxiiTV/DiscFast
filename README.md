@@ -1,0 +1,138 @@
+<div align="center">
+
+<img src="assets/images/discfast-icon.png" width="110" alt="DiscFast" />
+
+# DiscFast
+
+![Versión](https://img.shields.io/badge/versión-0.5.1-fb7185?style=flat-square)
+![Plataforma](https://img.shields.io/badge/Windows-10%20%7C%2011-4fd1ff?style=flat-square)
+![Idioma](https://img.shields.io/badge/idioma-castellano-ffb454?style=flat-square)
+![Rust](https://img.shields.io/badge/hecho%20con-Rust%20%2B%20iced-ff8a5c?style=flat-square)
+![RAM](https://img.shields.io/badge/RAM-~30%20MB-34e0a1?style=flat-square)
+![Licencia](https://img.shields.io/badge/licencia-GPL--3.0-a06bff?style=flat-square)
+
+**Discord nativo, ligero y en castellano.**
+Sin navegador dentro: arranca al instante, gasta unos 30 MB de RAM y trae NitroFAST de serie.
+
+<sub><a href="#-english">English below</a></sub>
+
+<img src="docs/capturas/servidor.jpg" alt="DiscFast en un servidor" width="880" />
+
+</div>
+
+---
+
+## 🎯 Qué es
+
+DiscFast es un cliente de Discord para Windows escrito en **Rust**. No es la web de
+Discord metida en un Chromium como la app oficial: habla directamente con Discord y
+dibuja su propia ventana, como un juego. Por eso abre en un instante y se queda en
+**~30 MB de RAM**, donde la app oficial ronda los **700 MB**.
+
+Servidores, mensajes directos, amigos, voz, vídeo, compartir pantalla, GIFs, stickers…
+Si sabes usar Discord, ya sabes usar DiscFast. Y todo en **castellano** desde el primer
+arranque.
+
+<p align="center">
+  <img src="docs/capturas/inicio-sesion.jpg" width="49%" alt="Inicio de sesión con código QR">
+  <img src="docs/capturas/mensajes-directos.jpg" width="49%" alt="Mensajes directos">
+</p>
+
+## 📥 Descarga
+
+Busca la última versión en **[Releases](../../releases/latest)**:
+
+| Archivo | Para qué |
+|---|---|
+| `DiscFast-0.5.1-windows-x64-setup.exe` | **Instalador.** Accesos directos, enlaces `discord://` opcionales y **actualizaciones automáticas** |
+| `DiscFast-0.5.1-windows-x64-portable.exe` | **Portable.** Un solo `.exe`: lo abres y listo (sin plugins, que necesitan el instalador) |
+
+> 🔐 Inicia sesión con el **código QR** desde el móvil: es lo más seguro y no te cierra la
+> sesión de la app del móvil. Tu sesión se guarda en el Administrador de credenciales de Windows.
+
+## ✨ Qué trae
+
+| | |
+|---|---|
+| ⚡ **Ligero de verdad** | Sin Electron ni navegador. Arranca en décimas de segundo enseñando los mensajes que guardó, y se pone al día mientras lees |
+| 🇪🇸 **En castellano** | Toda la interfaz, las fechas, la bandeja del sistema, las notificaciones y el instalador |
+| 💎 **NitroFAST** | Usa emojis y stickers de cualquier servidor **sin Nitro**: se envían como enlace a su imagen. Y los que te mandan así se ven como emojis y stickers de verdad. Activado de serie, en **Ajustes → Mensajes** |
+| 🔔 **Sonidos de Discord** | Los sonidos de DiscFast por defecto, o los **originales de Discord** con un botón en **Ajustes → Sonidos** (se descargan de Discord en tu PC) |
+| 🎨 **Temas e iconos** | Hoguera por defecto y 20 temas más (Catppuccin, Dracula, Nord, Gruvbox…). El icono de la app toma el color de cada tema |
+| 🎙️ **Voz y vídeo** | Llamadas, cámara y compartir pantalla hasta 1440p 60 fps, con supresión de ruido y codificación por la gráfica |
+| 🧩 **Plugins y temas** | Tienda de plugins en sandbox (sin acceso a tu cuenta) y tienda de temas |
+| 🔄 **Actualizaciones firmadas** | Busca versiones nuevas en este repositorio y solo instala las firmadas con la clave de DiscFast |
+| 🛡️ **Sin telemetría** | Nada de analíticas ni informes: tu cuenta solo habla con Discord |
+
+<p align="center">
+  <img src="docs/capturas/ajustes-voz.jpg" width="70%" alt="Ajustes de voz y vídeo">
+</p>
+
+## ⚠️ Antes de usarlo
+
+Discord no permite clientes de terceros en sus Términos de Servicio. Usar DiscFast, como
+cualquier cliente alternativo, tiene un riesgo (bajo) de sanción de la cuenta. Si te
+preocupa, pruébalo primero con una cuenta secundaria.
+
+## 🔧 Compilar
+
+Requiere [Rust](https://rustup.rs), Visual Studio Build Tools (C++), LLVM, NASM e
+[Inno Setup 6](https://jrsoftware.org/isinfo.php) para el instalador.
+
+```bat
+start.bat     :: abre DiscFast en modo desarrollo
+build.bat     :: genera el portable y el instalador en dist\
+release.bat   :: firma y publica la versión de Cargo.toml en GitHub
+```
+
+Para publicar: sube la versión en `Cargo.toml`, escribe su sección en `CHANGELOG.md` y
+ejecuta `release.bat`. Firma con `%USERPROFILE%\.discfast\minisign.key`: guárdala a
+salvo, sin ella las copias instaladas no aceptan versiones nuevas.
+
+### 🗃️ Estructura
+
+```
+crates/yapfast-iced/      la ventana: pantallas, ajustes, selector de emojis…
+crates/yapfast-core/      la lógica: mensajes, NitroFAST, sonidos, temas
+crates/yapfast-discord/   la conexión con Discord
+assets/i18n/es.json       los textos en castellano (inglés → castellano)
+vendor/                   librerías con parches propios (iced, cosmic-text…)
+scripts/discfast-*        icono, renombrado, traducciones
+docs/discfast-sync-bot.md cómo traer versiones nuevas del proyecto original
+```
+
+### 🌍 Traducciones
+
+Si ves algún texto en inglés, falta en `assets/i18n/es.json`. Este comando lista los
+que faltan:
+
+```bat
+python scripts\discfast-i18n.py missing
+```
+
+---
+
+## 🇬🇧 English
+
+**DiscFast** is a native Discord client for Windows, written in Rust: no browser inside,
+about **30 MB of RAM** against ~700 MB for the official app, and a Spanish interface.
+
+- **NitroFAST** built in: use any server's emoji and stickers without Nitro (sent as a
+  link to their picture), and see such links as real emoji and stickers.
+- **Discord's original sounds** with one button, downloaded from Discord on your PC.
+- **Themes** with an app icon in each theme's colour, signed **auto-updates** from this
+  repository, sandboxed **plugins**, and **no telemetry**.
+- Download the installer or the single-file portable from
+  **[Releases](../../releases/latest)**. Build with `build.bat`; publish with `release.bat`.
+
+Discord's Terms don't allow third-party clients: using one carries a (low) risk of
+account action.
+
+<br />
+
+<div align="center">
+<sub>
+DiscFast parte de <a href="https://github.com/yapfast/yapfast">Yapfast</a>, de sus desarrolladores, bajo la licencia GPL-3.0; su README original está en <a href="UPSTREAM-README.md">UPSTREAM-README.md</a>.<br />
+DiscFast is based on <a href="https://github.com/yapfast/yapfast">Yapfast</a> by its developers, under the GPL-3.0.
+</sub>
+</div>

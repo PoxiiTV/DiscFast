@@ -1,0 +1,28 @@
+.idea/
+.vscode/
+.DS_Store
+
+/.impeccable/review/
+/.local/
+.venv/
+.direnv/
+__pycache__/
+target/
+
+# Private working material, kept on this machine but out of the repository:
+# scripts/warm-worktree copies these paths into new worktrees.
+/docs/archive/
+/docs/experiments/
+/docs/measurements/*
+!/docs/measurements/README.md
+/DESIGN.md
+/PRODUCT.md
+# Review transcripts, which name files and quote code.
+/.audit-*.jsonl
+/deploy/
+/experiments/
+/inspirations/
+/result
+
+# DiscFast
+dist/
