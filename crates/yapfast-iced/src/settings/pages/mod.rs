@@ -34,6 +34,7 @@ mod games;
 pub use games::{block_game, open_detected_games_menu};
 mod language_time;
 mod messages;
+mod nitro_fast;
 mod notifications;
 mod plugins;
 pub(super) mod profiles;

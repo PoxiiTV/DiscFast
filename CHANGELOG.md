@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.5.2
+
+### 🇪🇸 Español
+- **NitroFAST tiene su propia sección** en Ajustes, con icono de gema: qué hace y su interruptor, a la vista.
+- **Explicaciones más cortas** en los ajustes de NitroFAST y Sonidos de Discord; el detalle, en el botón ⓘ.
+- **Traducción más fina**: los textos de la interfaz se traducen de forma coherente en todos los componentes.
+
+### 🇬🇧 English
+- **NitroFAST has its own section** in Settings, with a gem icon: what it does and its switch, in plain sight.
+- **Shorter explanations** for the NitroFAST and Discord sounds settings; the details are behind the ⓘ button.
+- **Finer translation**: interface text is translated the same way across every component.
+
 ## v0.5.1
 
 ### 🇪🇸 Español

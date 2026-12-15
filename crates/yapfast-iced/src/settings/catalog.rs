@@ -40,6 +40,7 @@ pub enum Card {
     MessageDisplay,
     MessageSending,
     MessageShortcuts,
+    NitroFast,
     Notifications,
     Language,
     DateTime,
@@ -82,6 +83,7 @@ impl Card {
             Card::MessageDisplay => "Display",
             Card::MessageSending => "Sending",
             Card::MessageShortcuts => "Shortcuts",
+            Card::NitroFast => "NitroFAST",
             Card::Notifications => "Desktop notifications",
             Card::Language => "App language",
             Card::DateTime => "Date and time",
@@ -120,6 +122,7 @@ impl Card {
                 Section::Messages
             }
             Card::Notifications => Section::Notifications,
+            Card::NitroFast => Section::NitroFast,
             Card::Language | Card::DateTime => Section::LanguageTime,
             Card::Reading | Card::Density | Card::Motion | Card::Animations => {
                 Section::Accessibility
@@ -269,8 +272,8 @@ catalog! {
     AdjustEachSound in Sounds: "Adjust each sound",
         "Set how loud each one is, as a share of the event volume. 0% turns a sound off.", "", "mute";
     DiscordSounds in Sounds: "Discord's sounds",
-        "Downloads Discord's own sounds from Discord and plays them in place of DiscFast's. Turn off Custom sound set to go back.",
-        "They become the custom set's files: messages, mentions, calls, streams and push to talk.",
+        "Downloads Discord's own sounds and plays them in place of DiscFast's.",
+        "They become the custom set's files: messages, mentions, calls, streams and push to talk. Turn off Custom sound set to go back.",
         "discord original notification sound";
     CustomSounds in Sounds: "Custom sound set",
         "Play sound files of your own. Choose Custom in a sound's menu to pick its file.",
@@ -297,8 +300,8 @@ catalog! {
         "Others still show here when they type.", "", "typing indicator";
     ReplyPing in MessageSending: "Mention people you reply to",
         "They get notified of your reply. Switch it for one reply with @ On on the reply bar.", "", "ping";
-    NitroFast in MessageSending: "NitroFAST",
-        "Use any server's emoji and stickers without Nitro: they're sent as a link to their picture.",
+    NitroFast in NitroFast: "NitroFAST",
+        "Any server's emoji and stickers without Nitro, sent as a link to their picture.",
         "Links like these that others send show as emoji and stickers. People without NitroFAST or FakeNitro see the picture.",
         "nitro fakenitro emoji sticker";
     StripTracking in MessageSending: "Remove tracking from links you send",

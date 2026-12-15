@@ -34,14 +34,22 @@ struct Template {
     loose: bool,
 }
 
+/// Whether [`install`] ran: before it, nothing is translated, so the kit's
+/// own text and iced's agree (and tests see the English the code writes).
+static INSTALLED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// Points iced's text at the Spanish table. Once, before the first window.
 pub fn install() {
+    INSTALLED.store(true, std::sync::atomic::Ordering::Relaxed);
     iced::advanced::text::set_translator(translate);
 }
 
 /// `english` in Spanish, if the table has it.
 pub fn translate(english: &str) -> Option<Cow<'static, str>> {
-    if english.len() > LONGEST || !english.bytes().any(|b| b.is_ascii_alphabetic()) {
+    if !INSTALLED.load(std::sync::atomic::Ordering::Relaxed)
+        || english.len() > LONGEST
+        || !english.bytes().any(|b| b.is_ascii_alphabetic())
+    {
         return None;
     }
     let table = table();

@@ -79,11 +79,6 @@ impl<'a> Page<'a> {
                 Key::StripTracking,
                 prefs.strip_tracking.unwrap_or(true),
                 Pref::StripTracking,
-            ))
-            .push(self.flip(
-                Key::NitroFast,
-                prefs.nitro_fast.unwrap_or(true),
-                Pref::NitroFast,
             ));
         let shortcuts = self
             .card(Card::MessageShortcuts)
