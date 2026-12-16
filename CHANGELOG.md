@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.5.7
+
+### 🇪🇸 Español
+- **DiscFast para Linux**: un único archivo AppImage para cualquier distribución (Ubuntu 24.04, Fedora 40 o más nuevas). Dale permiso de ejecución y ábrelo; se añade solo al menú de aplicaciones.
+- **También se actualiza solo en Linux**, con la misma firma que la versión de Windows.
+- Enlace fijo de descarga: `DiscFast-linux-x86_64.AppImage`.
+
+### 🇬🇧 English
+- **DiscFast for Linux**: a single AppImage file for any distribution (Ubuntu 24.04, Fedora 40 or newer). Make it executable and open it; it adds itself to the app menu.
+- **It updates itself on Linux too**, with the same signature as the Windows version.
+- Fixed download link: `DiscFast-linux-x86_64.AppImage`.
+
 ## v0.5.6
 
 ### 🇪🇸 Español
