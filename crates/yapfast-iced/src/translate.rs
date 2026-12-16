@@ -92,11 +92,11 @@ pub fn on(app: &App) -> bool {
 
 /// The language the draft is translated into.
 pub fn draft_language(app: &App) -> &'static str {
-    let chosen = app.layout.prefs.translate_to.as_deref().unwrap_or("en");
+    let chosen = app.layout.prefs.translate_to.as_deref().unwrap_or("es");
     LANGUAGES
         .iter()
         .find(|(code, _)| *code == chosen)
-        .map_or("en", |(code, _)| code)
+        .map_or("es", |(code, _)| code)
 }
 
 pub fn update(app: &mut App, event: Event) -> Task<Message> {

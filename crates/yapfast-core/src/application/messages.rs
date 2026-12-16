@@ -593,6 +593,45 @@ impl Application {
         self.load_image()
     }
 
+    /// DiscFast+'s message logger: for each arriving message whose text
+    /// changed since it last showed, what it said before, up to the five
+    /// last versions of one message and a thousand messages in all.
+    pub(super) fn remember_edits(&mut self, arriving: &[Arc<ChatMessage>]) {
+        const VERSIONS: usize = 5;
+        const MESSAGES: usize = 1_000;
+        let current: HashMap<&str, &str> = self
+            .state
+            .messages
+            .iter()
+            .filter(|message| !message.deleted)
+            .map(|message| (message.item.as_str(), message.body.as_str()))
+            .collect();
+        let mut changed = Vec::new();
+        for message in arriving {
+            if let Some(before) = current.get(message.item.as_str())
+                && message.edited
+                && *before != message.body
+                && !before.is_empty()
+            {
+                changed.push((message.item.clone(), (*before).to_owned()));
+            }
+        }
+        for (item, before) in changed {
+            if self.state.edit_history.len() >= MESSAGES
+                && !self.state.edit_history.contains_key(&item)
+            {
+                self.state.edit_history.clear();
+            }
+            let versions = self.state.edit_history.entry(item).or_default();
+            if versions.last() != Some(&before) {
+                versions.push(before);
+            }
+            if versions.len() > VERSIONS {
+                versions.remove(0);
+            }
+        }
+    }
+
     /// The picture after (`step` > 0) or before `item`'s in the open
     /// channel's messages: the first picture of the next message with one,
     /// or the last of the one before.

@@ -923,7 +923,8 @@ impl App {
         let decorated = state.plugin_slots.is_some()
             || !state.plugin_sent_by.is_empty()
             || state.nitro_fast
-            || !state.translations.is_empty();
+            || !state.translations.is_empty()
+            || !state.edit_history.is_empty();
         #[cfg(not(feature = "plugins"))]
         let decorated = false;
         let decor_same = |before: usize, index: usize| {

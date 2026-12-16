@@ -106,6 +106,10 @@ pub enum Pref {
     Translator(bool),
     TranslateTo(usize),
     SplitLong(bool),
+    KeepDeleted(bool),
+    FriendAlerts(bool),
+    ActivityButton(bool),
+    Platforms(bool),
     NitroFast(bool),
     Notifications(bool),
     NotificationText(bool),
@@ -390,6 +394,23 @@ impl Settings {
                 prefs.nitro_fast = Some(on);
                 cx.keep("nitro_fast", on);
                 cx.dispatch(Action::NitroFast(on));
+            }
+            Pref::KeepDeleted(on) => {
+                prefs.keep_deleted = Some(on);
+                cx.keep("keep_deleted", on);
+                cx.dispatch(Action::KeepDeleted(on));
+            }
+            Pref::FriendAlerts(on) => {
+                prefs.friend_alerts = Some(on);
+                cx.keep("friend_alerts", on);
+            }
+            Pref::ActivityButton(on) => {
+                prefs.activity_button = Some(on);
+                cx.keep("activity_button", on);
+            }
+            Pref::Platforms(on) => {
+                prefs.platforms = Some(on);
+                cx.keep("platforms", on);
             }
             Pref::SplitLong(on) => {
                 prefs.split_long = Some(on);

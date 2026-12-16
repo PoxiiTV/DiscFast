@@ -56,11 +56,15 @@ pub fn decor(state: &AppState, item: &str) -> (u64, crate::markdown::Decor) {
 #[cfg(feature = "plugins")]
 fn translated(state: &AppState, item: &str) -> u64 {
     use std::hash::{Hash, Hasher};
-    let Some(translation) = state.translations.get(item) else {
+    let translation = state.translations.get(item);
+    // The message logger's earlier versions change it too.
+    let versions = state.edit_history.get(item).map_or(0, Vec::len);
+    if translation.is_none() && versions == 0 {
         return 0;
-    };
+    }
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     translation.hash(&mut hasher);
+    versions.hash(&mut hasher);
     hasher.finish() | 1
 }
 

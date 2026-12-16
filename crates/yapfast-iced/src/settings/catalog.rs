@@ -316,6 +316,16 @@ catalog! {
     DeepLKey in Translator: "DeepL key",
         "Optional. DeepL translates better; its free plan gives 500,000 characters a month.",
         "The key is kept with your Discord session, never in a settings file.", "api";
+    KeepDeleted in Extras: "Keep deleted and edited messages",
+        "Deleted messages stay, in red; edited ones show what they said before. Only on your computer.",
+        "", "message logger deleted edited history";
+    FriendAlerts in Extras: "Friend alerts",
+        "A notification when a friend comes online or starts playing a game.", "", "online notify";
+    ActivityButton in Extras: "Game button",
+        "A button by your mic that hides or shows the game you play, with one click.", "", "activity";
+    Platforms in Extras: "Show devices",
+        "Marks by members' names saying whether they're on a computer, phone or the web.",
+        "", "platform indicators mobile desktop web";
     SplitLong in Extras: "Split long messages",
         "A message longer than Discord takes goes as several, cut between paragraphs or sentences, up to 5.",
         "", "2000 characters limit";

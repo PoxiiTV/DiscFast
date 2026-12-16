@@ -122,3 +122,57 @@ fn a_members_permissions_are_listed_in_a_server() {
     assert!(held.iter().any(|(name, _)| *name == "Send messages"));
     assert!(app.member_permissions("dm", me).is_none());
 }
+
+fn said(item: &str, body: &str, edited: bool) -> ChatMessage {
+    ChatMessage {
+        id: item.into(),
+        item: item.into(),
+        body: body.into(),
+        edited,
+        ..Default::default()
+    }
+}
+
+fn arrive(app: &mut Application, messages: Vec<ChatMessage>) {
+    app.apply(Event::Timeline {
+        room: "discord:10:21".into(),
+        messages: timeline(messages),
+    });
+}
+
+/// The message logger: an edited message keeps what it said before; off,
+/// it keeps nothing.
+#[test]
+fn edits_keep_what_they_said() {
+    let mut app = channel();
+    app.dispatch(Action::KeepDeleted(true));
+    arrive(&mut app, vec![said("e:1", "hola", false)]);
+    arrive(&mut app, vec![said("e:1", "hola, ¿qué tal?", true)]);
+    arrive(&mut app, vec![said("e:1", "hola, ¿qué tal?", true)]);
+    assert_eq!(app.state.edit_history["e:1"], vec!["hola".to_owned()]);
+    app.dispatch(Action::KeepDeleted(false));
+    assert!(app.state.edit_history.is_empty());
+    arrive(&mut app, vec![said("e:1", "hola otra vez", true)]);
+    assert!(app.state.edit_history.is_empty());
+}
+
+/// The message logger: a message the backend drops stays, flagged deleted;
+/// off, it goes.
+#[cfg(feature = "plugins")]
+#[test]
+fn deleted_messages_stay() {
+    let mut app = channel();
+    app.dispatch(Action::KeepDeleted(true));
+    arrive(&mut app, vec![said("e:1", "hola", false), said("e:2", "adiós", false)]);
+    arrive(&mut app, vec![said("e:1", "hola", false)]);
+    let gone = app
+        .state
+        .messages
+        .iter()
+        .find(|message| message.item == "e:2")
+        .expect("kept");
+    assert!(gone.deleted && gone.body == "adiós");
+    app.dispatch(Action::KeepDeleted(false));
+    arrive(&mut app, vec![said("e:1", "hola", false)]);
+    assert!(app.state.messages.iter().all(|message| message.item != "e:2"));
+}

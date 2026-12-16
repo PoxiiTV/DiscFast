@@ -815,6 +815,11 @@ pub struct AppState {
     /// DiscFast+: a Discord message longer than Discord takes goes as
     /// several (`crate::split`).
     pub split_long: bool,
+    /// DiscFast+'s message logger: a message someone deletes stays on
+    /// screen, flagged (`plugins::retention`), and what an edited one said
+    /// before is kept, by item, oldest first.
+    pub keep_deleted: bool,
+    pub edit_history: HashMap<String, Vec<String>>,
     /// DiscFast+'s translator: the messages translated, by item, as the
     /// window asked for them (`crate::translation`).
     pub translations: HashMap<String, crate::translation::Translation>,
@@ -3098,6 +3103,8 @@ pub enum Action {
     NitroFast(bool),
     /// DiscFast+: splits long messages or not; see [`AppState::split_long`].
     SplitLong(bool),
+    /// DiscFast+'s message logger on or off; see [`AppState::keep_deleted`].
+    KeepDeleted(bool),
     /// Turns nameplates off, or on again.
     HideNameplates(bool),
     /// Leave out messages from people this account blocked, rather than
@@ -5693,6 +5700,13 @@ impl Application {
                 self.state.split_long = on;
                 vec![]
             }
+            Action::KeepDeleted(on) => {
+                self.state.keep_deleted = on;
+                if !on {
+                    self.state.edit_history.clear();
+                }
+                vec![]
+            }
             Action::NitroFast(on) => {
                 self.state.nitro_fast = on;
                 self.state.stickers.nitro_fast = on;
@@ -6080,12 +6094,18 @@ impl Application {
                     //
                     // What an earlier run kept of this conversation comes back
                     // too, and what is newly kept is written down for the next.
+                    // DiscFast+'s message logger: what an edited message said
+                    // before, kept as it changes.
+                    if self.state.keep_deleted {
+                        self.remember_edits(&messages);
+                    }
                     #[cfg(feature = "plugins")]
-                    let messages = if self
-                        .state
-                        .plugins
-                        .as_ref()
-                        .is_some_and(|plugins| plugins.retains())
+                    let messages = if self.state.keep_deleted
+                        || self
+                            .state
+                            .plugins
+                            .as_ref()
+                            .is_some_and(|plugins| plugins.retains())
                     {
                         let kept = crate::plugins::retention::keep(messages, self.messages_made());
                         let mut at = std::mem::take(&mut self.state.retained_at);

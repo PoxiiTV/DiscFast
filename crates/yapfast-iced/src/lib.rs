@@ -35,6 +35,8 @@ mod app;
 mod app_lock;
 mod translate;
 mod permissions;
+mod friend_alerts;
+mod platforms;
 mod arrange;
 mod away;
 mod banners;

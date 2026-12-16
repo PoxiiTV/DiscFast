@@ -307,6 +307,29 @@ pub fn message_content<'a>(
         // Streamer mode's Messages switch covers what's said.
         content = content.push(ctx.cover(crate::privacy::Detail::Messages, body));
     }
+    // DiscFast+'s message logger: what an edited message said before, each
+    // version struck through, oldest first.
+    if !editing && let Some(versions) = ctx.state.edit_history.get(&message.item) {
+        let small = theme.type_size("small", 12.0);
+        let mut before = column![
+            text("Before it was edited:")
+                .size(small)
+                .color(theme.muted)
+        ]
+        .spacing(2)
+        .padding(Padding::ZERO.top(2));
+        for version in versions {
+            before = before.push(
+                iced::widget::rich_text::<(), Message, _, _>([iced::widget::span(
+                    version.clone(),
+                )
+                .strikethrough(true)
+                .color(theme.muted)])
+                .size(crate::message::text_size(ctx)),
+            );
+        }
+        content = content.push(before);
+    }
     // DiscFast+'s translation, under the words.
     if !editing && let Some(translation) = crate::translate::under(ctx, &message.item) {
         content = content.push(translation);

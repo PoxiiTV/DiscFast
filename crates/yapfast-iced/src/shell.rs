@@ -1037,6 +1037,9 @@ impl App {
         for alert in self.client.take_alerts() {
             tasks.push(self.alert(alert));
         }
+        for alert in crate::friend_alerts::due(self) {
+            tasks.push(self.alert(alert));
+        }
         if let Some(bytes) = self.client.take_copied_picture() {
             desktop::desktop().copy_picture(bytes);
         }

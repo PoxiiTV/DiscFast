@@ -15,7 +15,7 @@ pub enum Translation {
 }
 
 /// The languages a message can be written in before it's sent: their codes
-/// and names, the first the default.
+/// and names, Spanish the default (the interface's).
 pub const LANGUAGES: [(&str, &str); 14] = [
     ("en", "English"),
     ("es", "Spanish"),

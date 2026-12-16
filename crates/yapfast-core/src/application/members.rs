@@ -427,6 +427,14 @@ impl Application {
         until.is_some_and(|until| until > crate::clock::now_ms())
     }
 
+    /// DiscFast+'s platform marks: the devices `user` is signed in on, as
+    /// their presences' `client_status` says; none for one Discord never
+    /// said.
+    #[cfg(feature = "discord")]
+    pub fn platforms(&self, user: &str) -> Option<yapfast_discord::message::Platforms> {
+        self.discord.as_ref()?.names.read().platforms(user)
+    }
+
     /// DiscFast+'s permissions viewer: what `user` may do where `place` is,
     /// as Discord works it out from their roles and the channel's
     /// overwrites, each permission's name and whether they hold it; none

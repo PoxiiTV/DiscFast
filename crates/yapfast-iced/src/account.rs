@@ -231,6 +231,8 @@ pub enum Event {
     Deafen,
     /// Offline: connect again now, not when the backend next tries.
     Reconnect,
+    /// DiscFast+: the game this account plays shown or hidden.
+    ToggleGame,
 }
 
 pub fn update(app: &mut App, event: Event) -> iced::Task<Message> {
@@ -259,6 +261,11 @@ pub fn update(app: &mut App, event: Event) -> iced::Task<Message> {
         Event::Mute | Event::Deafen => {
             crate::call::toggle_on_join(app, matches!(event, Event::Deafen));
             return iced::Task::none();
+        }
+        Event::ToggleGame => {
+            let shown = app.client.state().discord_show_game;
+            app.client
+                .dispatch(yapfast_core::application::Action::ShowGame(!shown));
         }
         Event::Reconnect if app.client.state().busy => return iced::Task::none(),
         Event::Reconnect => app
@@ -550,6 +557,27 @@ pub fn view<'a>(ctx: crate::ctx::Ctx<'a>) -> Element<'a, Message> {
             theme.secondary,
             20,
             (!state.busy).then_some(Message::Account(Event::Reconnect)),
+        ))
+    } else {
+        controls
+    };
+    // DiscFast+: the game you play shown or hidden with one click, red
+    // while hidden; off unless turned on.
+    let controls = if ctx.layout.prefs.activity_button.unwrap_or(false)
+        && state.discord_user.is_some()
+    {
+        let shown = state.discord_show_game;
+        controls.push(tinted_button(
+            ctx,
+            Icon::Gamepad,
+            if shown {
+                "Hide the game you play"
+            } else {
+                "Show the game you play"
+            },
+            if shown { theme.text } else { theme.danger },
+            20,
+            Some(Message::Account(Event::ToggleGame)),
         ))
     } else {
         controls

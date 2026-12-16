@@ -29,7 +29,7 @@ impl<'a> Page<'a> {
             .iter()
             .map(|(_, name)| *name)
             .collect();
-        let to = prefs.translate_to.as_deref().unwrap_or("en");
+        let to = prefs.translate_to.as_deref().unwrap_or("es");
         let to = yapfast_core::translation::LANGUAGES
             .iter()
             .position(|(code, _)| *code == to)
@@ -62,6 +62,11 @@ impl<'a> Page<'a> {
         let typing = prefs.share_typing.unwrap_or(true);
         parts.extend(
             self.card(Card::Extras)
+                .push(self.flip(
+                    Key::KeepDeleted,
+                    prefs.keep_deleted.unwrap_or(true),
+                    Pref::KeepDeleted,
+                ))
                 .push(self.flip(Key::SplitLong, split, Pref::SplitLong))
                 .push(
                     self.switch(
@@ -71,6 +76,21 @@ impl<'a> Page<'a> {
                     )
                     .view(look),
                 )
+                .push(self.flip(
+                    Key::FriendAlerts,
+                    prefs.friend_alerts.unwrap_or(false),
+                    Pref::FriendAlerts,
+                ))
+                .push(self.flip(
+                    Key::ActivityButton,
+                    prefs.activity_button.unwrap_or(false),
+                    Pref::ActivityButton,
+                ))
+                .push(self.flip(
+                    Key::Platforms,
+                    prefs.platforms.unwrap_or(false),
+                    Pref::Platforms,
+                ))
                 .view(look),
         );
         parts.push(form::note(

@@ -238,6 +238,28 @@ fn capturas() {
         ),
     );
     save(&app, "traduccion.png");
+    // The message logger: Riley's message edited, and one deleted after it.
+    super::change(&mut app, |state| {
+        let mut messages: Vec<_> = state.messages.iter().cloned().collect();
+        let at = messages
+            .iter()
+            .position(|message| message.author == "Riley")
+            .expect("Riley's");
+        let riley = std::sync::Arc::make_mut(&mut messages[at]);
+        state
+            .edit_history
+            .insert(riley.item.clone(), vec![riley.body.clone()]);
+        riley.body = "Yep. I'll be free after dinner, around ten.".into();
+        riley.edited = true;
+        let mut gone = (*messages[at]).clone();
+        gone.item = "gone".into();
+        gone.id = "gone".into();
+        gone.body = "Actually, never mind 🙃".into();
+        gone.deleted = true;
+        messages.insert(at + 1, std::sync::Arc::new(gone));
+        state.messages = std::sync::Arc::new(messages);
+    });
+    save(&app, "registro.png");
     open(&mut app, Section::DiscFastPlus);
     save(&app, "discfast-plus.png");
 }

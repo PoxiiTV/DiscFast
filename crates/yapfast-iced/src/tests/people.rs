@@ -715,7 +715,8 @@ fn the_full_profiles_tabs_and_dates_are_discords() {
     assert_eq!(other.servers_label, "1 Mutual Server");
     assert!(other.mutuals_known);
     assert_eq!(other.tabs, [Tab::Activity, Tab::Friends, Tab::Servers]);
-    assert_eq!(other.friends_since, "Mar 3, 2025");
+    // DiscFast: Spanish order and names.
+    assert_eq!(other.friends_since, "3 mar 2025");
     assert!(!other.own);
 
     // The tabs say "Mutual Friends" till Discord has said, then "No Mutual

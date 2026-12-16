@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.5.9
+
+### 🇪🇸 Español
+- **Registro de mensajes** (activado de serie): los mensajes que alguien borra se quedan en pantalla, en rojo, y los editados enseñan debajo lo que decían antes, tachado. Todo se queda en tu ordenador.
+- **Avisos de amigos** (desactivado de serie): una notificación cuando un amigo se conecta o empieza a jugar a algo.
+- **Botón de juego** (desactivado de serie): un botón 🎮 junto al micro que oculta o muestra a qué juegas, con un clic.
+- **Mostrar dispositivos** (desactivado de serie): iconos junto al nombre de cada miembro que dicen si está en el ordenador, el móvil, la web o la consola, del color de su estado.
+- **El traductor viene en español de serie** para lo que escribes.
+- «(editado)» ya sale en castellano.
+- Todo se activa en **Ajustes → DiscFast+ → Extras**.
+
+### 🇬🇧 English
+- **Message logger** (on by default): messages someone deletes stay on screen, in red, and edited ones show what they said before underneath, struck through. It all stays on your computer.
+- **Friend alerts** (off by default): a notification when a friend comes online or starts playing something.
+- **Game button** (off by default): a 🎮 button by the mic that hides or shows the game you play, with one click.
+- **Show devices** (off by default): marks by each member's name saying whether they're on a computer, phone, the web or a console, in their status colour.
+- **The translator defaults to Spanish** for what you write.
+- "(edited)" now shows in Spanish.
+- Everything is in **Settings → DiscFast+ → Extras**.
+
 ## v0.5.8
 
 ### 🇪🇸 Español

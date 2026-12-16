@@ -383,6 +383,13 @@ pub struct Prefs {
     pub translator: Option<bool>,
     /// DiscFast+: long messages go as several, on unless turned off.
     pub split_long: Option<bool>,
+    /// DiscFast+: deleted messages stay and edits keep what they said, on
+    /// unless turned off; friend alerts, the account's game button and the
+    /// platform marks, off unless turned on.
+    pub keep_deleted: Option<bool>,
+    pub friend_alerts: Option<bool>,
+    pub activity_button: Option<bool>,
+    pub platforms: Option<bool>,
     pub translate_to: Option<String>,
     /// The PIN lock's sealed PIN (`app_lock`), while one is set.
     pub app_pin: Option<String>,
@@ -983,6 +990,7 @@ impl Layout {
             Action::StripTracking(self.prefs.strip_tracking.unwrap_or(true)),
             Action::NitroFast(self.prefs.nitro_fast.unwrap_or(true)),
             Action::SplitLong(self.prefs.split_long.unwrap_or(true)),
+            Action::KeepDeleted(self.prefs.keep_deleted.unwrap_or(true)),
             Action::HideNameplates(!self.prefs.nameplates.unwrap_or(true)),
         ]
     }

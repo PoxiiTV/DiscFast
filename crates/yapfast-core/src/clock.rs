@@ -411,9 +411,10 @@ mod tests {
     fn a_profiles_dates_read_as_discords() {
         // 2026-11-05 12:00 UTC.
         let utc = FixedOffset::east_opt(0).unwrap();
-        assert_eq!(profile_day_in(&utc, 1_793_880_000), "Nov 5, 2026");
+        // DiscFast: Spanish order and names.
+        assert_eq!(profile_day_in(&utc, 1_793_880_000), "5 nov 2026");
         assert_eq!(profile_day(0), "");
-        assert_eq!(month_in(&utc, 1_793_880_000), "Nov 2026");
+        assert_eq!(month_in(&utc, 1_793_880_000), "nov 2026");
         assert_eq!(month(0), "");
     }
 
@@ -429,13 +430,13 @@ mod tests {
         assert_eq!(time_in(&utc, seconds + 5, true, true), "11:30:05 PM");
         assert_eq!(
             day_in(&utc, seconds, DateFormat::DayMonthYear),
-            "6 October 2026"
+            "6 octubre 2026"
         );
         assert_eq!(time_in(&plus_two, seconds, false, false), "01:30");
         assert_eq!(time_in(&plus_two, seconds, true, false), "1:30 AM");
         assert_eq!(
             day_in(&plus_two, seconds, DateFormat::DayMonthYear),
-            "7 October 2026"
+            "7 octubre 2026"
         );
         assert_eq!(day(0), "");
     }
@@ -456,11 +457,11 @@ mod tests {
         );
         assert_eq!(
             calendar_in(&utc, now - 6 * day, now, false, DateFormat::DayMonthYear),
-            "Last Wednesday at 23:30"
+            "Last miércoles at 23:30"
         );
         assert_eq!(
             calendar_in(&utc, now - 7 * day, now, false, DateFormat::DayMonthYear),
-            "29 September 2026"
+            "29 septiembre 2026"
         );
         assert_eq!(
             calendar_in(&utc, now + day, now, false, DateFormat::DayMonthYear),
@@ -468,7 +469,7 @@ mod tests {
         );
         assert_eq!(
             calendar_in(&utc, now + 4 * day, now, false, DateFormat::DayMonthYear),
-            "Saturday at 23:30"
+            "sábado at 23:30"
         );
     }
 
@@ -491,7 +492,7 @@ mod tests {
                 true,
                 DateFormat::DayMonthYear
             ),
-            "16 October 2026 at 11:30 PM",
+            "16 octubre 2026 at 11:30 PM",
             "a week away or more still says when"
         );
         let starts = now + 10 * day - 2 * hour;
@@ -504,7 +505,7 @@ mod tests {
                 false,
                 DateFormat::DayMonthYear
             ),
-            "16 October 2026 at 21:30 – 22:30"
+            "16 octubre 2026 at 21:30 – 22:30"
         );
         assert_eq!(
             event_in(
@@ -515,7 +516,7 @@ mod tests {
                 false,
                 DateFormat::DayMonthYear
             ),
-            "Tomorrow at 23:30 – Thursday at 00:30",
+            "Tomorrow at 23:30 – jueves at 00:30",
             "an end on another day says which"
         );
         assert_eq!(
@@ -613,10 +614,10 @@ mod tests {
             at(now - day, true, DateFormat::MonthDayYear),
             "Yesterday at 11:30 PM"
         );
-        assert_eq!(at(now - 2 * day, false, DateFormat::DayMonthYear), "Sunday");
+        assert_eq!(at(now - 2 * day, false, DateFormat::DayMonthYear), "domingo");
         assert_eq!(
             at(now - 6 * day, false, DateFormat::DayMonthYear),
-            "Wednesday"
+            "miércoles"
         );
         assert_eq!(
             at(now - 7 * day, false, DateFormat::DayMonthYear),
@@ -640,7 +641,7 @@ mod tests {
         assert_eq!(sent(DateFormat::YearMonthDay), "2026-10-04 23:30");
         assert_eq!(
             day_in(&utc, then, DateFormat::MonthDayYear),
-            "October 4, 2026"
+            "octubre 4, 2026"
         );
         assert_eq!(day_in(&utc, then, DateFormat::YearMonthDay), "2026-10-04");
         assert_eq!(

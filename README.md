@@ -4,7 +4,7 @@
 
 <br />
 
-![Versión](https://img.shields.io/badge/versión-0.5.8-fb7185?style=flat-square&labelColor=150f14)
+![Versión](https://img.shields.io/badge/versión-0.5.9-fb7185?style=flat-square&labelColor=150f14)
 ![Plataforma](https://img.shields.io/badge/Windows%20%7C%20Linux-x64-5fd7ff?style=flat-square&labelColor=150f14)
 ![Idioma](https://img.shields.io/badge/idioma-castellano-ffb454?style=flat-square&labelColor=150f14)
 ![NitroFAST](https://img.shields.io/badge/NitroFAST-incluido-a06bff?style=flat-square&labelColor=150f14)
@@ -63,7 +63,7 @@ Todas las versiones y sus novedades, en **[Releases](../../releases)**.
 | 💎 **NitroFAST** | Usa emojis y stickers de cualquier servidor **sin Nitro**: se envían como enlace a su imagen. Y los que te mandan así se ven como emojis y stickers de verdad. Activado de serie, en **Ajustes → DiscFast+** |
 | 🔔 **Sonidos de Discord** | Los sonidos de DiscFast por defecto, o los **originales de Discord** con un botón en **Ajustes → Sonidos** (se descargan de Discord en tu PC) |
 | 🌐 **Traductor** | Traduce cualquier mensaje con un clic, y lo que escribes antes de enviarlo. Google gratis, o DeepL con tu clave |
-| ✨ **DiscFast+** | Partir mensajes largos, galería de imágenes del canal con Google Lens, visor de permisos, modo fantasma y marcar todo como leído |
+| ✨ **DiscFast+** | Registro de mensajes borrados y editados, partir mensajes largos, galería con Google Lens, visor de permisos, avisos de amigos, dispositivos de cada miembro, modo fantasma y marcar todo como leído |
 | 🔒 **Bloqueo con PIN** | Si quieres, DiscFast pide un PIN al abrirse y cada vez que lo sacas de la bandeja. El PIN se guarda cifrado junto a tu sesión, y mientras está bloqueado las notificaciones no enseñan nada. En **Ajustes → DiscFast+** |
 | 🎨 **Temas e iconos** | Hoguera por defecto y 20 temas más (Catppuccin, Dracula, Nord, Gruvbox…). El icono de la app toma el color de cada tema |
 | 🎙️ **Voz y vídeo** | Llamadas, cámara y compartir pantalla hasta 1440p 60 fps, con supresión de ruido y codificación por la gráfica |
@@ -125,8 +125,9 @@ about **30 MB of RAM** against ~700 MB for the official app, and a Spanish inter
 - **NitroFAST** built in: use any server's emoji and stickers without Nitro (sent as a
   link to their picture), and see such links as real emoji and stickers.
 - **DiscFast+**: a message translator (Google, or DeepL with your key), long messages split
-  automatically, a channel-wide image gallery with Google Lens, a permissions viewer, ghost
-  typing and mark everything as read.
+  automatically, a message logger (deleted and edited messages), a channel-wide image gallery
+  with Google Lens, a permissions viewer, friend alerts, device marks, ghost typing and mark
+  everything as read.
 - **PIN lock**: optionally asks for a PIN when it opens and each time it comes back
   from the tray (the PIN is only stored hashed).
 - **Discord's original sounds** with one button, downloaded from Discord on your PC.

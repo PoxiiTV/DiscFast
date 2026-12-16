@@ -307,6 +307,8 @@ pub struct App {
     pub translator: crate::translate::Translator,
     /// DiscFast+'s permissions viewer, while open (`permissions`).
     pub permissions: Option<crate::permissions::Shown>,
+    /// DiscFast+'s friend alerts: what each friend was doing (`friend_alerts`).
+    pub friends_seen: crate::friend_alerts::Seen,
     /// Manage Accounts' Add Account step.
     pub accounts: crate::accounts::Accounts,
 }
@@ -517,6 +519,7 @@ impl App {
             lock: Default::default(),
             translator: Default::default(),
             permissions: None,
+            friends_seen: Default::default(),
             accounts: Default::default(),
         };
         crate::window_bar::fit_window(&mut app);

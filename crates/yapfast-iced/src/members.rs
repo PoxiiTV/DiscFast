@@ -2985,6 +2985,13 @@ impl<'a> View<'a> {
         for chip in crate::plugin_slots::member_badges(self.cx, &look.id) {
             after = after.push(chip);
         }
+        // DiscFast+: where they're signed in, a mark for each device in its
+        // status's colour; off unless turned on.
+        if self.cx.layout.prefs.platforms.unwrap_or(false) {
+            for mark in crate::platforms::marks(self.cx, &look.id) {
+                after = after.push(mark);
+            }
+        }
         if look.owner {
             let crown_ink = themed.and_then(|rows| rows.crown_ink).unwrap_or(CROWN);
             let crown = self.cx.look.icon(Icon::Crown, 14, crown_ink);
