@@ -26,7 +26,10 @@ jobs:
       - name: Compila la AppImage
         run: bash scripts/build-appimage
       - name: Comprueba que arranca
-        run: target/dist/linux/DiscFast-linux-x86_64.AppImage --appimage-extract-and-run --version
+        # El sonido de PulseAudio lo trae cualquier escritorio; el servidor de GitHub, no.
+        run: |
+          sudo apt-get install -y -qq libpulse0 > /dev/null
+          target/dist/linux/DiscFast-linux-x86_64.AppImage --appimage-extract-and-run --version
       - uses: actions/upload-artifact@v4
         with:
           name: linux
