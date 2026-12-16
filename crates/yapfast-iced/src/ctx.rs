@@ -119,6 +119,8 @@ pub struct Ctx<'a> {
     pub privacy: crate::privacy::Shown,
     /// The card saying it came on by itself, while it shows.
     pub toast: Option<&'a crate::privacy_notice::Toast>,
+    /// The PIN lock (`app_lock`).
+    pub lock: &'a crate::app_lock::Lock,
 }
 
 /// What shows beside and over the conversation, which the root works out

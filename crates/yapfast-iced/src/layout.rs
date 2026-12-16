@@ -378,6 +378,8 @@ pub struct Prefs {
     pub strip_tracking: Option<bool>,
     /// NitroFAST, on unless turned off.
     pub nitro_fast: Option<bool>,
+    /// The PIN lock's sealed PIN (`app_lock`), while one is set.
+    pub app_pin: Option<String>,
     pub share_typing: Option<bool>,
     pub animate: Animate,
     pub animate_gifs: Option<bool>,

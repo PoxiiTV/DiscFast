@@ -41,6 +41,8 @@ pub enum Message {
     /// prompt.
     SignIn(signin::Event),
     Mfa(mfa::Event),
+    /// The PIN lock and its Settings fields (`app_lock`).
+    Lock(crate::app_lock::Event),
     /// Manage Accounts (`accounts.rs`).
     Accounts(crate::accounts::Event),
     /// A command from the test display's control file.

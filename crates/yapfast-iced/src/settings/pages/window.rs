@@ -14,8 +14,20 @@ impl<'a> Page<'a> {
                 .into_iter()
                 .chain(self.title_bar_card())
                 .chain(self.see_through_card())
-                .chain(self.startup_card()),
+                .chain(self.startup_card())
+                .chain(self.app_lock_card()),
         )
+    }
+
+    /// DiscFast's PIN lock (`app_lock`).
+    fn app_lock_card(self) -> Option<Element<'a, Message>> {
+        let look = self.cx.look;
+        let set = self.cx.layout.prefs.app_pin.is_some();
+        let row = self
+            .row(Key::AppLock)
+            .badge(Some(if set { "On" } else { "Off" }))
+            .below(crate::app_lock::settings(&self.cx, set));
+        self.card(Card::AppLock).push(row.view(look)).view(look)
     }
 
     /// Starting with the computer (Discord's two startup switches, where

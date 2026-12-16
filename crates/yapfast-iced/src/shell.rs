@@ -819,7 +819,9 @@ impl App {
                 scales,
             ]),
         });
-        if crate::signin::workspace(self) && self.client.state().shows_text() {
+        if self.lock.locked {
+            tasks.push(iced::widget::operation::focus(crate::app_lock::PIN));
+        } else if crate::signin::workspace(self) && self.client.state().shows_text() {
             tasks.push(iced::widget::operation::focus(crate::composer::COMPOSER));
         }
         // The call's videos show again.
@@ -875,6 +877,8 @@ impl App {
             return Task::none();
         }
         self.client.dispatch(Action::ReleasePreviews);
+        // Back from the tray, the PIN lock asks again.
+        crate::app_lock::relock(self);
         Task::batch([
             self.drop_window(),
             after(RELEASE_AFTER, Message::Shell(Event::Release)),

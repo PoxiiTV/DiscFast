@@ -1,0 +1,139 @@
+//! The PIN lock: the window shows only its screen at start and back from
+//! the tray, until the PIN is typed; Settings → Window sets and removes it.
+
+use iced::window;
+use iced_test::simulator::Simulator;
+
+use super::{interact, local, preview, settings::open, shows};
+use crate::{
+    app::{App, Message},
+    app_lock::Event,
+    settings::Section,
+};
+
+fn lock(app: &mut App, event: Event) {
+    let _ = app.update(Message::Lock(event));
+}
+
+fn locked_with(pin: &str) -> (App, tempfile::TempDir) {
+    let (mut app, folder) = preview();
+    app.layout.prefs.app_pin = Some(yapfast_core::app_lock::seal(pin));
+    crate::app_lock::relock(&mut app);
+    (app, folder)
+}
+
+#[test]
+fn without_a_pin_nothing_is_locked() {
+    let (app, _folder) = preview();
+    assert!(!app.lock.locked);
+    assert!(!shows(&app, "DiscFast is locked"));
+}
+
+#[test]
+fn the_right_pin_unlocks_and_the_tray_locks_again() {
+    let (mut app, _folder) = locked_with("2468");
+    assert!(shows(&app, "DiscFast is locked"));
+    // Letters never get in, and a wrong PIN says so.
+    lock(&mut app, Event::Type("12ab34".into()));
+    lock(&mut app, Event::Unlock);
+    assert!(app.lock.locked);
+    assert!(shows(&app, "Wrong PIN."));
+    lock(&mut app, Event::Type("2468".into()));
+    lock(&mut app, Event::Unlock);
+    assert!(!app.lock.locked);
+    assert!(!shows(&app, "DiscFast is locked"));
+    // Closed to the tray, it asks again.
+    app.shell.window = Some(window::Id::unique());
+    let _ = app.close_window();
+    assert!(app.lock.locked);
+}
+
+#[test]
+fn five_wrong_pins_make_you_wait() {
+    let (mut app, _folder) = locked_with("2468");
+    for _ in 0..5 {
+        lock(&mut app, Event::Type("1111".into()));
+        lock(&mut app, Event::Unlock);
+    }
+    assert!(shows(&app, "Too many tries. Wait 30 seconds."));
+    // Even the right one waits.
+    lock(&mut app, Event::Type("2468".into()));
+    lock(&mut app, Event::Unlock);
+    assert!(app.lock.locked);
+    lock(&mut app, Event::Waited);
+    lock(&mut app, Event::Type("2468".into()));
+    lock(&mut app, Event::Unlock);
+    assert!(!app.lock.locked);
+}
+
+#[test]
+fn settings_set_change_and_remove_the_pin() {
+    let (mut app, _folder) = preview();
+    open(&mut app, Section::Window);
+    assert!(shows(&app, "Lock with a PIN"));
+    lock(&mut app, Event::New("12".into()));
+    lock(&mut app, Event::Repeat("12".into()));
+    lock(&mut app, Event::Save);
+    assert!(app.layout.prefs.app_pin.is_none());
+    assert!(shows(&app, "A PIN is 4 to 8 digits."));
+    lock(&mut app, Event::New("1234".into()));
+    lock(&mut app, Event::Repeat("1243".into()));
+    lock(&mut app, Event::Save);
+    assert!(shows(&app, "The PINs don't match."));
+    lock(&mut app, Event::Repeat("1234".into()));
+    lock(&mut app, Event::Save);
+    let sealed = app.layout.prefs.app_pin.clone().expect("set");
+    assert!(yapfast_core::app_lock::opens(&sealed, "1234"));
+    assert!(!sealed.contains("1234$"), "never kept as typed");
+    // Changing it asks for the current one.
+    lock(&mut app, Event::New("5678".into()));
+    lock(&mut app, Event::Repeat("5678".into()));
+    lock(&mut app, Event::Save);
+    assert!(shows(&app, "The current PIN is wrong."));
+    lock(&mut app, Event::Current("1234".into()));
+    lock(&mut app, Event::Save);
+    let sealed = app.layout.prefs.app_pin.clone().expect("changed");
+    assert!(yapfast_core::app_lock::opens(&sealed, "5678"));
+    lock(&mut app, Event::Current("0000".into()));
+    lock(&mut app, Event::Remove);
+    assert!(app.layout.prefs.app_pin.is_some());
+    lock(&mut app, Event::Current("5678".into()));
+    lock(&mut app, Event::Remove);
+    assert!(app.layout.prefs.app_pin.is_none());
+}
+
+/// Pictures of the lock screen and its Settings card, in Spanish, into
+/// `.local/capturas`: `cargo test -p yapfast-iced capturas -- --ignored`.
+#[test]
+#[ignore = "writes pictures"]
+fn capturas() {
+    yapfast_iced_kit::i18n::install();
+    let out = local().join("capturas");
+    std::fs::create_dir_all(&out).expect("capturas");
+    let save = |app: &App, name: &str| {
+        let mut ui = Simulator::with_size(iced::Settings::default(), app.shell.frame, app.view());
+        let snapshot = ui.snapshot(&iced::Theme::Dark).expect("drawn");
+        let folder = tempfile::tempdir_in(local()).expect("a folder");
+        snapshot
+            .matches_image(folder.path().join("x.png"))
+            .expect("written");
+        let written = std::fs::read_dir(folder.path())
+            .expect("folder")
+            .flatten()
+            .next()
+            .expect("png");
+        std::fs::copy(written.path(), out.join(name)).expect("copied");
+    };
+    let (mut app, _folder) = locked_with("2468");
+    app.shell.frame = iced::Size::new(1280.0, 800.0);
+    crate::window_bar::fit_window(&mut app);
+    save(&app, "bloqueo.png");
+    lock(&mut app, Event::Type("1111".into()));
+    lock(&mut app, Event::Unlock);
+    save(&app, "bloqueo-incorrecto.png");
+    lock(&mut app, Event::Type("2468".into()));
+    lock(&mut app, Event::Unlock);
+    open(&mut app, Section::Window);
+    interact(&mut app, |_| {});
+    save(&app, "ajustes-pin.png");
+}

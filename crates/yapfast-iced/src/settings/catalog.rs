@@ -60,6 +60,7 @@ pub enum Card {
     TitleBar,
     SeeThrough,
     Startup,
+    AppLock,
     Performance,
     Network,
     Developer,
@@ -103,6 +104,7 @@ impl Card {
             Card::TitleBar => "Title bar",
             Card::SeeThrough => "Transparency",
             Card::Startup => "Starting and closing",
+            Card::AppLock => "PIN lock",
             Card::Performance => "Performance",
             Card::Developer => "Developer",
             Card::DiscordSync => "Privacy and sync",
@@ -131,7 +133,9 @@ impl Card {
                 Section::Appearance
             }
             Card::ThemeApplied | Card::ThemeMotion => Section::Themes,
-            Card::AppIcon | Card::TitleBar | Card::SeeThrough | Card::Startup => Section::Window,
+            Card::AppIcon | Card::TitleBar | Card::SeeThrough | Card::Startup | Card::AppLock => {
+                Section::Window
+            }
             Card::Performance | Card::Network | Card::Developer => Section::Advanced,
             Card::DiscordSync => Section::Discord,
             Card::Games => Section::Games,
@@ -438,6 +442,9 @@ catalog! {
     MultipleWindows in Startup: "Allow multiple windows",
         "Starting DiscFast while it runs opens another DiscFast, with its own window and tray icon.",
         "Off, it brings the open window forward.", "instances";
+    AppLock in AppLock: "Lock with a PIN",
+        "Asks for a PIN of 4 to 8 digits when DiscFast opens and each time you open it from the tray.",
+        "", "password pin lock privacy";
 
     // Advanced.
     GpuRendering in Performance: "Render with the GPU",

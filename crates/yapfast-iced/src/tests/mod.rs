@@ -447,6 +447,7 @@ mod server;
 mod server_dialogs;
 mod settings;
 mod shell;
+mod app_lock;
 mod shortcuts;
 mod signin;
 mod threads;

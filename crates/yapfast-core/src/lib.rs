@@ -11,6 +11,7 @@ use anyhow::Context;
 #[cfg(feature = "discord")]
 pub use yapfast_discord;
 
+pub mod app_lock;
 pub mod application;
 mod audio_io;
 pub use audio_io::{set_windows_effects, silence_audio};

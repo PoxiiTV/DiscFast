@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.5.5
+
+### 🇪🇸 Español
+- **Bloqueo con PIN**: en Ajustes → Ventana puedes poner un PIN de 4 a 8 números. DiscFast lo pide al abrirse y cada vez que lo abres desde la bandeja, hasta que lo escribas bien.
+- **El PIN no se guarda tal cual**: solo se guarda cifrado (con SHA-256, sal y 100.000 vueltas). Tras 5 fallos seguidos hay que esperar 30 segundos.
+- Para **cambiarlo o quitarlo** se pide el PIN actual.
+
+### 🇬🇧 English
+- **PIN lock**: in Settings → Window you can set a PIN of 4 to 8 digits. DiscFast asks for it when it opens and each time you open it from the tray, until it's typed right.
+- **The PIN isn't stored as typed**: only a hash is kept (SHA-256, salted, 100,000 rounds). After 5 wrong tries in a row you have to wait 30 seconds.
+- **Changing or removing it** asks for the current PIN.
+
 ## v0.5.4
 
 ### 🇪🇸 Español

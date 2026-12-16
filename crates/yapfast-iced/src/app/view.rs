@@ -31,6 +31,9 @@ impl App {
         );
         // Whatever this returns, what it no longer shows goes at its end.
         let _viewing = self.win.pictures.view();
+        if self.lock.locked {
+            return self.frame_layers(crate::app_lock::view(self.ctx()));
+        }
         if !crate::signin::workspace(self) {
             return self.frame_layers(crate::signin::view(self.ctx()));
         }

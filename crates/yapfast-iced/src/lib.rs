@@ -32,6 +32,7 @@ mod accounts;
 mod active_now;
 mod animated;
 mod app;
+mod app_lock;
 mod arrange;
 mod away;
 mod banners;

@@ -59,8 +59,9 @@ Todas las versiones y sus novedades, en **[Releases](../../releases)**.
 |---|---|
 | ⚡ **Ligero de verdad** | Sin Electron ni navegador. Arranca en décimas de segundo enseñando los mensajes que guardó, y se pone al día mientras lees |
 | 🇪🇸 **En castellano** | Toda la interfaz, las fechas, la bandeja del sistema, las notificaciones y el instalador |
-| 💎 **NitroFAST** | Usa emojis y stickers de cualquier servidor **sin Nitro**: se envían como enlace a su imagen. Y los que te mandan así se ven como emojis y stickers de verdad. Activado de serie, en **Ajustes → Mensajes** |
+| 💎 **NitroFAST** | Usa emojis y stickers de cualquier servidor **sin Nitro**: se envían como enlace a su imagen. Y los que te mandan así se ven como emojis y stickers de verdad. Activado de serie, en **Ajustes → NitroFAST** |
 | 🔔 **Sonidos de Discord** | Los sonidos de DiscFast por defecto, o los **originales de Discord** con un botón en **Ajustes → Sonidos** (se descargan de Discord en tu PC) |
+| 🔒 **Bloqueo con PIN** | Si quieres, DiscFast pide un PIN al abrirse y cada vez que lo sacas de la bandeja. El PIN no se guarda tal cual, solo cifrado. En **Ajustes → Ventana** |
 | 🎨 **Temas e iconos** | Hoguera por defecto y 20 temas más (Catppuccin, Dracula, Nord, Gruvbox…). El icono de la app toma el color de cada tema |
 | 🎙️ **Voz y vídeo** | Llamadas, cámara y compartir pantalla hasta 1440p 60 fps, con supresión de ruido y codificación por la gráfica |
 | 🧩 **Plugins y temas** | Tienda con los plugins de Yapfast y los de DiscFast, como **Eliminao** (mensajes temporales), en sandbox y sin acceso a tu cuenta; y tienda de temas |
@@ -118,6 +119,8 @@ about **30 MB of RAM** against ~700 MB for the official app, and a Spanish inter
 
 - **NitroFAST** built in: use any server's emoji and stickers without Nitro (sent as a
   link to their picture), and see such links as real emoji and stickers.
+- **PIN lock**: optionally asks for a PIN when it opens and each time it comes back
+  from the tray (the PIN is only stored hashed).
 - **Discord's original sounds** with one button, downloaded from Discord on your PC.
 - **Themes** with an app icon in each theme's colour, signed **auto-updates** from this
   repository, sandboxed **plugins**, and **no telemetry**.
