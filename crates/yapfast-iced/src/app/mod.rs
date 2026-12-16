@@ -514,7 +514,7 @@ impl App {
             accounts: Default::default(),
         };
         crate::window_bar::fit_window(&mut app);
-        crate::app_lock::relock(&mut app);
+        crate::app_lock::start(&mut app);
         app.follow_protected();
         app.sync_cues();
         app.follow_popups();

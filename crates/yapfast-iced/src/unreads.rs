@@ -109,6 +109,15 @@ pub struct Line {
 /// a mention, a channel with unread messages or a mention, this account
 /// able to read it; a request, a voice channel without chat and an
 /// unlisted channel stay out.
+/// DiscFast+: every room [`blocks`] lists marked read, as the inbox's Mark
+/// All as Read does, without opening it.
+pub fn mark_all(app: &mut App) {
+    for block in blocks(app) {
+        app.client
+            .dispatch(yapfast_core::application::Action::MarkRead(block.room));
+    }
+}
+
 pub fn blocks(app: &App) -> Vec<Block> {
     let state = app.client.state();
     let core = &app.client.app;

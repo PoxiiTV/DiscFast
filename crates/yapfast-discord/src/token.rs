@@ -867,6 +867,23 @@ pub(crate) fn cache_key() -> Result<crate::cache::Key> {
     Ok(key)
 }
 
+/// DiscFast's PIN lock, as `yapfast_core::app_lock` keeps it: beside the
+/// logins, so it goes only with access to them. Signing out keeps it.
+const APP_LOCK: &str = "discfast-app-lock";
+
+/// The PIN lock's credential, if one is set.
+pub fn app_lock() -> Result<Option<String>> {
+    with_vault(|vault| vault.read(APP_LOCK))
+}
+
+/// Keeps the PIN lock's credential, or with none removes it.
+pub fn set_app_lock(value: Option<&str>) -> Result<()> {
+    with_vault(|vault| match value {
+        Some(value) => vault.write(APP_LOCK, value),
+        None => vault.delete(APP_LOCK),
+    })
+}
+
 /// Forgets every account on this device, and the files kept for them.
 pub fn forget() -> Result<()> {
     crate::cache::forget();

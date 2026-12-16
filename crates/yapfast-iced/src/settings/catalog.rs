@@ -41,6 +41,7 @@ pub enum Card {
     MessageSending,
     MessageShortcuts,
     NitroFast,
+    Extras,
     Notifications,
     Language,
     DateTime,
@@ -85,6 +86,7 @@ impl Card {
             Card::MessageSending => "Sending",
             Card::MessageShortcuts => "Shortcuts",
             Card::NitroFast => "NitroFAST",
+            Card::Extras => "Extras",
             Card::Notifications => "Desktop notifications",
             Card::Language => "App language",
             Card::DateTime => "Date and time",
@@ -124,7 +126,7 @@ impl Card {
                 Section::Messages
             }
             Card::Notifications => Section::Notifications,
-            Card::NitroFast => Section::NitroFast,
+            Card::NitroFast | Card::Extras | Card::AppLock => Section::DiscFastPlus,
             Card::Language | Card::DateTime => Section::LanguageTime,
             Card::Reading | Card::Density | Card::Motion | Card::Animations => {
                 Section::Accessibility
@@ -133,9 +135,7 @@ impl Card {
                 Section::Appearance
             }
             Card::ThemeApplied | Card::ThemeMotion => Section::Themes,
-            Card::AppIcon | Card::TitleBar | Card::SeeThrough | Card::Startup | Card::AppLock => {
-                Section::Window
-            }
+            Card::AppIcon | Card::TitleBar | Card::SeeThrough | Card::Startup => Section::Window,
             Card::Performance | Card::Network | Card::Developer => Section::Advanced,
             Card::DiscordSync => Section::Discord,
             Card::Games => Section::Games,
@@ -304,6 +304,8 @@ catalog! {
         "Others still show here when they type.", "", "typing indicator";
     ReplyPing in MessageSending: "Mention people you reply to",
         "They get notified of your reply. Switch it for one reply with @ On on the reply bar.", "", "ping";
+    GhostTyping in Extras: "Ghost mode",
+        "Write without others seeing \"typing...\". You still see when they type.", "", "invisible typing silent";
     NitroFast in NitroFast: "NitroFAST",
         "Any server's emoji and stickers without Nitro, sent as a link to their picture.",
         "Links like these that others send show as emoji and stickers. People without NitroFAST or FakeNitro see the picture.",

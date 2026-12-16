@@ -18,7 +18,7 @@ fn lock(app: &mut App, event: Event) {
 fn locked_with(pin: &str) -> (App, tempfile::TempDir) {
     let (mut app, folder) = preview();
     app.layout.prefs.app_pin = Some(yapfast_core::app_lock::seal(pin));
-    crate::app_lock::relock(&mut app);
+    crate::app_lock::start(&mut app);
     (app, folder)
 }
 
@@ -55,26 +55,25 @@ fn five_wrong_pins_make_you_wait() {
         lock(&mut app, Event::Type("1111".into()));
         lock(&mut app, Event::Unlock);
     }
-    assert!(shows(&app, "Too many tries. Wait 30 seconds."));
-    // Even the right one waits.
-    lock(&mut app, Event::Type("2468".into()));
-    lock(&mut app, Event::Unlock);
-    assert!(app.lock.locked);
+    assert!(app.lock.waits(), "30 seconds");
+    assert!(!shows(&app, "Enter your PIN"), "the countdown instead");
+    // Even the right one waits, and Waited, which only refocuses, doesn't
+    // end it early.
     lock(&mut app, Event::Waited);
     lock(&mut app, Event::Type("2468".into()));
     lock(&mut app, Event::Unlock);
-    assert!(!app.lock.locked);
+    assert!(app.lock.locked);
 }
 
 #[test]
 fn settings_set_change_and_remove_the_pin() {
     let (mut app, _folder) = preview();
-    open(&mut app, Section::Window);
+    open(&mut app, Section::DiscFastPlus);
     assert!(shows(&app, "Lock with a PIN"));
     lock(&mut app, Event::New("12".into()));
     lock(&mut app, Event::Repeat("12".into()));
     lock(&mut app, Event::Save);
-    assert!(app.layout.prefs.app_pin.is_none());
+    assert!(app.lock.sealed().is_none());
     assert!(shows(&app, "A PIN is 4 to 8 digits."));
     lock(&mut app, Event::New("1234".into()));
     lock(&mut app, Event::Repeat("1243".into()));
@@ -82,7 +81,7 @@ fn settings_set_change_and_remove_the_pin() {
     assert!(shows(&app, "The PINs don't match."));
     lock(&mut app, Event::Repeat("1234".into()));
     lock(&mut app, Event::Save);
-    let sealed = app.layout.prefs.app_pin.clone().expect("set");
+    let sealed = app.lock.sealed().expect("set");
     assert!(yapfast_core::app_lock::opens(&sealed, "1234"));
     assert!(!sealed.contains("1234$"), "never kept as typed");
     // Changing it asks for the current one.
@@ -92,14 +91,61 @@ fn settings_set_change_and_remove_the_pin() {
     assert!(shows(&app, "The current PIN is wrong."));
     lock(&mut app, Event::Current("1234".into()));
     lock(&mut app, Event::Save);
-    let sealed = app.layout.prefs.app_pin.clone().expect("changed");
+    let sealed = app.lock.sealed().expect("changed");
     assert!(yapfast_core::app_lock::opens(&sealed, "5678"));
     lock(&mut app, Event::Current("0000".into()));
     lock(&mut app, Event::Remove);
-    assert!(app.layout.prefs.app_pin.is_some());
+    assert!(app.lock.sealed().is_some());
     lock(&mut app, Event::Current("5678".into()));
     lock(&mut app, Event::Remove);
-    assert!(app.layout.prefs.app_pin.is_none());
+    assert!(app.lock.sealed().is_none());
+}
+
+#[test]
+fn a_pin_in_layout_json_moves_beside_the_logins() {
+    let (app, _folder) = locked_with("2468");
+    assert!(app.layout.prefs.app_pin.is_none(), "gone from layout.json");
+    assert!(app.lock.sealed().is_some());
+    assert!(app.lock.locked);
+}
+
+#[test]
+fn wrong_pins_and_their_wait_outlast_a_restart() {
+    let (mut app, _folder) = locked_with("2468");
+    for _ in 0..5 {
+        lock(&mut app, Event::Type("1111".into()));
+    }
+    assert!(app.lock.waits());
+    // The next start reads the same lock: still waiting.
+    let (mut again, _other) = preview();
+    crate::app_lock::start(&mut again);
+    assert!(again.lock.locked);
+    assert!(again.lock.waits());
+    lock(&mut again, Event::Type("2468".into()));
+    assert!(again.lock.locked, "the right PIN waits too");
+}
+
+#[test]
+fn something_unread_brings_the_mark_everything_read_tile() {
+    let tile = |app: &App| {
+        crate::rail::rail(app, &Default::default())
+            .iter()
+            .any(|item| item.kind == crate::rail::Kind::ReadAll)
+    };
+    let (app, _folder) = preview();
+    assert!(!tile(&app), "nothing unread, no tile");
+    // A Discord server whose #general mentions her.
+    let (mut app, _folder) = super::server::discord_server(0, |_, _| {});
+    assert!(tile(&app));
+    let _ = app.update(Message::Rail(crate::rail::Event::ReadAll));
+    let marked: Vec<String> = std::mem::take(&mut app.client.sent)
+        .into_iter()
+        .filter_map(|command| match command {
+            yapfast_core::chat::Command::MarkRead { room, .. } => Some(room),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(marked, ["discord:10:11"], "its unread channel is read");
 }
 
 #[test]
@@ -117,11 +163,11 @@ fn a_pin_sealed_before_its_length_was_kept_still_opens() {
     let sealed = yapfast_core::app_lock::seal("2468");
     let old = sealed.rsplit_once('$').expect("length").0.to_owned();
     app.layout.prefs.app_pin = Some(old);
-    crate::app_lock::relock(&mut app);
+    crate::app_lock::start(&mut app);
     lock(&mut app, Event::Type("2468".into()));
     assert!(!app.lock.locked);
     // Sealed again, with its length.
-    let again = app.layout.prefs.app_pin.clone().expect("kept");
+    let again = app.lock.sealed().expect("kept");
     assert_eq!(yapfast_core::app_lock::digits(&again), Some(4));
 }
 
@@ -155,4 +201,19 @@ fn capturas() {
     save(&app, "bloqueo.png");
     lock(&mut app, Event::Type("2461".into()));
     save(&app, "bloqueo-incorrecto.png");
+    // The PIN outlasts the window: removed, the next one opens unlocked.
+    lock(&mut app, Event::Current("2468".into()));
+    lock(&mut app, Event::Remove);
+    let (mut app, _other) = preview();
+    assert!(app.choose_theme("catppuccin-mocha"));
+    app.shell.frame = iced::Size::new(1280.0, 900.0);
+    crate::window_bar::fit_window(&mut app);
+    super::change(&mut app, |state| {
+        if let Some(room) = state.rooms.iter_mut().find(|room| !room.direct) {
+            std::sync::Arc::make_mut(room).unread = 3;
+        }
+    });
+    save(&app, "rail.png");
+    open(&mut app, Section::DiscFastPlus);
+    save(&app, "discfast-plus.png");
 }

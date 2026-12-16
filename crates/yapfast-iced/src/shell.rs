@@ -1065,6 +1065,9 @@ impl App {
         // Streamer mode may keep notifications back, or let them say only
         // that something came, and may silence their sounds.
         let (kept_back, anonymous) = crate::privacy::notifications(self);
+        // DiscFast: while the PIN lock is up, a notification says only that
+        // something came, as streamer mode's anonymous ones do.
+        let anonymous = anonymous || self.lock.locked;
         if !alert.call && !reading && !alert.quiet {
             crate::call::play_at(
                 self,

@@ -43,6 +43,49 @@ pub fn opens(sealed: &str, pin: &str) -> bool {
             == 0
 }
 
+/// What's kept of the lock beside the Discord logins (in Windows'
+/// Credential Manager, or the keyring on Linux): the sealed PIN, the wrong
+/// PINs in a row, and until when, in Unix seconds, the screen makes you
+/// wait. Kept there, deleting a line of a settings file doesn't lift it,
+/// and restarting doesn't forget the wrong ones.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Kept {
+    pub sealed: String,
+    #[serde(default)]
+    pub fails: u32,
+    #[serde(default)]
+    pub until: u64,
+}
+
+/// How many seconds the screen waits after `fails` wrong PINs in a row:
+/// none until the fifth, then 30 seconds; at the tenth five minutes; from
+/// the fifteenth on, half an hour each fifth.
+pub fn wait_after(fails: u32) -> u64 {
+    if fails == 0 || fails % 5 != 0 {
+        return 0;
+    }
+    match fails / 5 {
+        1 => 30,
+        2 => 300,
+        _ => 1800,
+    }
+}
+
+/// The lock as kept, if a PIN is set. A store that can't be read counts as
+/// none.
+#[cfg(feature = "discord")]
+pub fn load() -> Option<Kept> {
+    let kept = yapfast_discord::token::app_lock().ok().flatten()?;
+    serde_json::from_str(&kept).ok()
+}
+
+/// Keeps the lock, or with none removes it: whether the store took it.
+#[cfg(feature = "discord")]
+pub fn save(kept: Option<&Kept>) -> bool {
+    let text = kept.and_then(|kept| serde_json::to_string(kept).ok());
+    yapfast_discord::token::set_app_lock(text.as_deref()).is_ok()
+}
+
 fn stretch(salt: &str, pin: &str) -> String {
     let mut digest = Sha256::digest(format!("{salt}:{pin}"));
     for _ in 0..ROUNDS {
@@ -70,6 +113,16 @@ mod tests {
         let old = sealed.rsplit_once('$').expect("digits").0;
         assert!(opens(old, "1234"));
         assert_eq!(digits(old), None);
+    }
+
+    #[test]
+    fn the_wait_grows_each_fifth_wrong_pin() {
+        assert_eq!(wait_after(4), 0);
+        assert_eq!(wait_after(5), 30);
+        assert_eq!(wait_after(7), 0);
+        assert_eq!(wait_after(10), 300);
+        assert_eq!(wait_after(15), 1800);
+        assert_eq!(wait_after(40), 1800);
     }
 
     #[test]

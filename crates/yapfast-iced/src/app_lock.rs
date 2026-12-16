@@ -1,16 +1,17 @@
 //! DiscFast's PIN lock: with a PIN set, the window shows only this screen
 //! when DiscFast starts and each time it comes back from the tray, until
-//! the PIN is typed. The PIN itself is kept sealed (`yapfast_core::app_lock`)
-//! in `layout.json`'s `app_pin`. Settings → Window sets, changes and removes
-//! it.
+//! the PIN is typed. The PIN is kept sealed beside the Discord logins
+//! (`yapfast_core::app_lock::Kept`), with the wrong PINs in a row and the
+//! wait they earned, so neither a settings file nor a restart lifts it.
+//! Settings → DiscFast+ sets, changes and removes it.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use iced::{
     Alignment, Background, Border, Color, Element, Length, Shadow, Task, Vector,
     widget::{Space, column, container, mouse_area, operation, row, stack, text, text_input},
 };
-use yapfast_core::app_lock::{opens, seal, valid};
+use yapfast_core::app_lock::{Kept, opens, seal, valid, wait_after};
 
 use crate::{
     after,
@@ -29,20 +30,16 @@ const NEW: &str = "app-lock-new";
 const REPEAT: &str = "app-lock-repeat";
 const CURRENT: &str = "app-lock-current";
 
-/// Wrong PINs in a row before the screen makes you wait, and for how long.
-const TRIES: u32 = 5;
-const WAIT: Duration = Duration::from_secs(30);
-
 /// The lock and Settings' PIN fields.
 #[derive(Debug, Default)]
 pub struct Lock {
     pub locked: bool,
+    /// The lock as kept beside the logins, while a PIN is set.
+    kept: Option<Kept>,
     pub(crate) typed: String,
     pub(crate) wrong: bool,
     /// How many digits the wrong PIN had, which show red.
     missed: usize,
-    fails: u32,
-    waiting: Option<Instant>,
     new: String,
     repeat: String,
     current: String,
@@ -64,16 +61,86 @@ pub enum Event {
     Remove,
 }
 
+/// Now, in Unix seconds.
+fn now() -> u64 {
+    yapfast_core::clock::now_ms() / 1000
+}
+
 impl Lock {
-    pub(crate) fn waits(&self) -> bool {
-        self.waiting.is_some_and(|until| Instant::now() < until)
+    /// Whether a PIN is set.
+    pub fn set(&self) -> bool {
+        self.kept.is_some()
     }
+
+    /// The seconds left to wait after too many wrong PINs.
+    fn left(&self) -> u64 {
+        self.kept
+            .as_ref()
+            .map_or(0, |kept| kept.until.saturating_sub(now()))
+    }
+
+    pub(crate) fn waits(&self) -> bool {
+        self.left() > 0
+    }
+
+    #[cfg(test)]
+    pub(crate) fn sealed(&self) -> Option<String> {
+        self.kept.as_ref().map(|kept| kept.sealed.clone())
+    }
+}
+
+#[cfg(not(test))]
+fn load() -> Option<Kept> {
+    yapfast_core::app_lock::load()
+}
+
+#[cfg(not(test))]
+fn save(kept: Option<&Kept>) -> bool {
+    yapfast_core::app_lock::save(kept)
+}
+
+// The tests keep the lock in memory, each on its own thread, and never in
+// the computer's credential store.
+#[cfg(test)]
+thread_local! {
+    static KEPT: std::cell::RefCell<Option<Kept>> = const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(test)]
+fn load() -> Option<Kept> {
+    KEPT.with(|kept| kept.borrow().clone())
+}
+
+#[cfg(test)]
+fn save(kept: Option<&Kept>) -> bool {
+    KEPT.with(|slot| *slot.borrow_mut() = kept.cloned());
+    true
+}
+
+/// At start: the lock as kept, and a PIN that 0.5.5 to 0.5.7 kept in
+/// `layout.json` moved beside the logins; then the window locks.
+pub fn start(app: &mut App) {
+    app.lock.kept = load();
+    if let Some(sealed) = app.layout.prefs.app_pin.take() {
+        let kept = app.lock.kept.clone().unwrap_or(Kept {
+            sealed,
+            ..Kept::default()
+        });
+        if save(Some(&kept)) {
+            crate::layout::store(app.client.root(), "app_pin", None::<String>);
+        } else {
+            // No store to move it to: it stays where it was.
+            app.layout.prefs.app_pin = Some(kept.sealed.clone());
+        }
+        app.lock.kept = Some(kept);
+    }
+    relock(app);
 }
 
 /// Locks the window while a PIN is set: at start and as it goes to the tray.
 pub fn relock(app: &mut App) {
     let lock = &mut app.lock;
-    lock.locked = app.layout.prefs.app_pin.is_some();
+    lock.locked = lock.kept.is_some();
     lock.typed.clear();
     lock.wrong = false;
 }
@@ -84,7 +151,7 @@ fn digits(typed: String) -> String {
 }
 
 pub fn update(app: &mut App, event: Event) -> Task<Message> {
-    let sealed = app.layout.prefs.app_pin.clone();
+    let sealed = app.lock.kept.as_ref().map(|kept| kept.sealed.clone());
     let lock = &mut app.lock;
     match event {
         Event::Type(typed) => {
@@ -112,7 +179,6 @@ pub fn update(app: &mut App, event: Event) -> Task<Message> {
         Event::Unlock => return unlock(app),
         Event::Focus => return operation::focus(PIN),
         Event::Waited => {
-            lock.waiting = None;
             lock.wrong = false;
             return operation::focus(PIN);
         }
@@ -130,63 +196,75 @@ pub fn update(app: &mut App, event: Event) -> Task<Message> {
             } else if lock.new != lock.repeat {
                 ("The PINs don't match.", true)
             } else {
-                let sealed = seal(&lock.new);
-                crate::layout::store(app.client.root(), "app_pin", &sealed);
-                app.layout.prefs.app_pin = Some(sealed);
-                lock.new.clear();
-                lock.repeat.clear();
-                lock.current.clear();
-                ("PIN saved.", false)
+                let kept = Kept {
+                    sealed: seal(&lock.new),
+                    ..Kept::default()
+                };
+                if save(Some(&kept)) {
+                    lock.kept = Some(kept);
+                    lock.new.clear();
+                    lock.repeat.clear();
+                    lock.current.clear();
+                    ("PIN saved.", false)
+                } else {
+                    ("The PIN couldn't be saved.", true)
+                }
             });
         }
         Event::Remove => {
-            if sealed
-                .as_deref()
-                .is_some_and(|sealed| opens(sealed, &lock.current))
-            {
-                crate::layout::store(app.client.root(), "app_pin", None::<String>);
-                app.layout.prefs.app_pin = None;
-                lock.current.clear();
-                lock.note = Some(("PIN removed.", false));
-            } else {
-                lock.note = Some(("The current PIN is wrong.", true));
-            }
+            lock.note = Some(
+                if !sealed
+                    .as_deref()
+                    .is_some_and(|sealed| opens(sealed, &lock.current))
+                {
+                    ("The current PIN is wrong.", true)
+                } else if save(None) {
+                    lock.kept = None;
+                    lock.current.clear();
+                    ("PIN removed.", false)
+                } else {
+                    ("The PIN couldn't be removed.", true)
+                },
+            );
         }
     }
     Task::none()
 }
 
-/// Tries what's typed: it opens, or it's one more wrong PIN.
+/// Tries what's typed: it opens, or it's one more wrong PIN, kept, and each
+/// fifth makes the screen wait longer.
 fn unlock(app: &mut App) -> Task<Message> {
-    let sealed = app.layout.prefs.app_pin.clone();
     let lock = &mut app.lock;
     if lock.waits() || lock.typed.is_empty() {
         return Task::none();
     }
-    let Some(sealed) = sealed else {
+    let Some(kept) = lock.kept.as_mut() else {
         lock.locked = false;
         return Task::none();
     };
-    if opens(&sealed, &lock.typed) {
+    if opens(&kept.sealed, &lock.typed) {
         // Sealed again with its length, for a PIN sealed before 0.5.6.
-        if yapfast_core::app_lock::digits(&sealed).is_none() {
-            let again = seal(&lock.typed);
-            crate::layout::store(app.client.root(), "app_pin", &again);
-            app.layout.prefs.app_pin = Some(again);
+        if yapfast_core::app_lock::digits(&kept.sealed).is_none() {
+            kept.sealed = seal(&lock.typed);
         }
-        let lock = &mut app.lock;
+        kept.fails = 0;
+        kept.until = 0;
+        save(Some(kept));
         lock.locked = false;
-        lock.fails = 0;
         lock.typed.clear();
         return operation::focus(crate::composer::COMPOSER);
     }
+    kept.fails += 1;
+    let wait = wait_after(kept.fails);
+    if wait > 0 {
+        kept.until = now() + wait;
+    }
+    save(Some(kept));
     lock.missed = lock.typed.len();
     lock.typed.clear();
     lock.wrong = true;
-    lock.fails += 1;
-    if lock.fails % TRIES == 0 {
-        lock.waiting = Some(Instant::now() + WAIT);
-        return after(WAIT, Message::Lock(Event::Waited));
+    if wait > 0 {
+        return after(Duration::from_secs(wait), Message::Lock(Event::Waited));
     }
     operation::focus(PIN)
 }
@@ -197,12 +275,28 @@ fn unlock(app: &mut App) -> Task<Message> {
 pub fn view<'a>(cx: Ctx<'a>) -> Element<'a, Message> {
     let theme = cx.look.theme;
     let lock = cx.lock;
-    let below = if lock.waits() {
-        text("Too many tries. Wait 30 seconds.").color(theme.danger)
+    let below: Element<'a, Message> = if lock.waits() {
+        // The wait counts down by itself, each second, to the usual line.
+        let until = lock.kept.as_ref().map_or(0, |kept| kept.until);
+        let (danger, muted) = (theme.danger, theme.muted);
+        crate::widgets::live_text(Duration::from_secs(1), move || {
+            match until.saturating_sub(now()) {
+                0 => yapfast_iced_kit::i18n::tr("Enter your PIN").into_owned(),
+                left => yapfast_iced_kit::i18n::tr(&format!(
+                    "Too many tries. Wait {}:{:02}.",
+                    left / 60,
+                    left % 60
+                ))
+                .into_owned(),
+            }
+        })
+        .ink(move || if until > now() { danger } else { muted })
+        .size(13)
+        .into()
     } else if lock.wrong {
-        text("Wrong PIN.").color(theme.danger)
+        text("Wrong PIN.").size(13).color(theme.danger).into()
     } else {
-        text("Enter your PIN").color(theme.muted)
+        text("Enter your PIN").size(13).color(theme.muted).into()
     };
     let body = column![
         cx.look.glyph(Icon::Logo, 56, theme.accent).boxed(56),
@@ -222,7 +316,7 @@ pub fn view<'a>(cx: Ctx<'a>) -> Element<'a, Message> {
             )
         ),
         Space::new().height(10),
-        below.size(13),
+        below,
     ]
     .spacing(6)
     .align_x(Alignment::Center);

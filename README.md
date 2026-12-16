@@ -4,7 +4,7 @@
 
 <br />
 
-![Versión](https://img.shields.io/badge/versión-0.5.7-fb7185?style=flat-square&labelColor=150f14)
+![Versión](https://img.shields.io/badge/versión-0.5.8-fb7185?style=flat-square&labelColor=150f14)
 ![Plataforma](https://img.shields.io/badge/Windows%20%7C%20Linux-x64-5fd7ff?style=flat-square&labelColor=150f14)
 ![Idioma](https://img.shields.io/badge/idioma-castellano-ffb454?style=flat-square&labelColor=150f14)
 ![NitroFAST](https://img.shields.io/badge/NitroFAST-incluido-a06bff?style=flat-square&labelColor=150f14)
@@ -60,9 +60,9 @@ Todas las versiones y sus novedades, en **[Releases](../../releases)**.
 |---|---|
 | ⚡ **Ligero de verdad** | Sin Electron ni navegador. Arranca en décimas de segundo enseñando los mensajes que guardó, y se pone al día mientras lees |
 | 🇪🇸 **En castellano** | Toda la interfaz, las fechas, la bandeja del sistema, las notificaciones y el instalador |
-| 💎 **NitroFAST** | Usa emojis y stickers de cualquier servidor **sin Nitro**: se envían como enlace a su imagen. Y los que te mandan así se ven como emojis y stickers de verdad. Activado de serie, en **Ajustes → NitroFAST** |
+| 💎 **NitroFAST** | Usa emojis y stickers de cualquier servidor **sin Nitro**: se envían como enlace a su imagen. Y los que te mandan así se ven como emojis y stickers de verdad. Activado de serie, en **Ajustes → DiscFast+** |
 | 🔔 **Sonidos de Discord** | Los sonidos de DiscFast por defecto, o los **originales de Discord** con un botón en **Ajustes → Sonidos** (se descargan de Discord en tu PC) |
-| 🔒 **Bloqueo con PIN** | Si quieres, DiscFast pide un PIN al abrirse y cada vez que lo sacas de la bandeja. El PIN no se guarda tal cual, solo cifrado. En **Ajustes → Ventana** |
+| 🔒 **Bloqueo con PIN** | Si quieres, DiscFast pide un PIN al abrirse y cada vez que lo sacas de la bandeja. El PIN se guarda cifrado junto a tu sesión, y mientras está bloqueado las notificaciones no enseñan nada. En **Ajustes → DiscFast+** |
 | 🎨 **Temas e iconos** | Hoguera por defecto y 20 temas más (Catppuccin, Dracula, Nord, Gruvbox…). El icono de la app toma el color de cada tema |
 | 🎙️ **Voz y vídeo** | Llamadas, cámara y compartir pantalla hasta 1440p 60 fps, con supresión de ruido y codificación por la gráfica |
 | 🧩 **Plugins y temas** | Tienda con los plugins de Yapfast y los de DiscFast, como **Eliminao** (mensajes temporales), en sandbox y sin acceso a tu cuenta; y tienda de temas |

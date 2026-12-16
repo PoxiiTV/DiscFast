@@ -180,7 +180,8 @@ pub enum Section {
     /// What streamer mode covers, how, and when it comes on.
     StreamerMode,
     /// DiscFast's NitroFAST: emoji and stickers without Nitro.
-    NitroFast,
+    /// DiscFast's own: NitroFAST, the extras and the PIN lock.
+    DiscFastPlus,
     About,
 }
 
@@ -202,7 +203,7 @@ impl Section {
             "games" => Section::Games,
             "keybinds" => Section::Keybinds,
             "plugins" => Section::Plugins,
-            "nitrofast" => Section::NitroFast,
+            "discfast" | "discfast+" | "nitrofast" => Section::DiscFastPlus,
             "about" => Section::About,
             _ => return None,
         })
@@ -237,7 +238,7 @@ impl Section {
             Section::Keybinds => "Keybinds",
             Section::Plugins => "Plugins",
             Section::StreamerMode => "Streamer Mode",
-            Section::NitroFast => "NitroFAST",
+            Section::DiscFastPlus => "DiscFast+",
             Section::About => "About",
         }
     }
@@ -262,7 +263,7 @@ impl Section {
             Section::Keybinds => Icon::Keyboard,
             Section::Plugins => Icon::Plugins,
             Section::StreamerMode => Icon::EyeOff,
-            Section::NitroFast => Icon::Gem,
+            Section::DiscFastPlus => Icon::Sparkles,
             Section::About => Icon::Help,
         }
     }
@@ -285,7 +286,7 @@ const GROUPS: [(&str, &[Section]); 4] = [
     (
         "Experience",
         &[
-            Section::NitroFast,
+            Section::DiscFastPlus,
             Section::Voice,
             Section::Messages,
             Section::Notifications,
@@ -1319,7 +1320,7 @@ impl<'a> Page<'a> {
             Section::Keybinds => self.keybinds_page(),
             Section::Plugins => self.plugins_page(),
             Section::StreamerMode => self.streamer_page(),
-            Section::NitroFast => self.nitro_fast_page(),
+            Section::DiscFastPlus => self.nitro_fast_page(),
             Section::About => self.about_page(),
         };
         let line = bar(theme.line, Length::Fill, 1);

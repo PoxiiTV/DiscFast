@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.5.8
+
+### 🇪🇸 Español
+- **Nueva sección DiscFast+** en Ajustes: NitroFAST, los extras y el bloqueo con PIN, todo junto.
+- **Modo fantasma**: escribe sin que los demás vean «está escribiendo…».
+- **Botón para marcar todo como leído** bajo la lista de servidores; aparece solo cuando hay algo sin leer.
+- **El bloqueo con PIN, más seguro**:
+  - Mientras está bloqueado, las notificaciones solo dicen «Nuevo mensaje», sin quién ni qué.
+  - El PIN se guarda cifrado junto a tu sesión de Discord (Administrador de credenciales de Windows o el llavero de Linux), no en un archivo de ajustes. Los PIN de versiones anteriores se mueven solos.
+  - Los fallos se recuerdan aunque cierres DiscFast, y la espera crece: 30 segundos, luego 5 minutos y luego media hora, con cuenta atrás.
+
+### 🇬🇧 English
+- **New DiscFast+ section** in Settings: NitroFAST, the extras and the PIN lock, all together.
+- **Ghost mode**: type without others seeing "typing...".
+- **Mark everything as read button** under the server list; it shows only while something is unread.
+- **A safer PIN lock**:
+  - While locked, notifications only say "New message", without who or what.
+  - The PIN is stored hashed next to your Discord session (Windows Credential Manager or the Linux keyring), not in a settings file. PINs from earlier versions move by themselves.
+  - Wrong tries are remembered even if you close DiscFast, and the wait grows: 30 seconds, then 5 minutes, then half an hour, with a countdown.
+
 ## v0.5.7
 
 ### 🇪🇸 Español

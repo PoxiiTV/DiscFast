@@ -162,6 +162,8 @@ const RADIUS: f32 = 12.0;
 /// The add-a-server and discover tiles' ids, and the disc and plus drawn on add.
 const ADD: &str = "+";
 const DISCOVER: &str = "discover";
+/// DiscFast+: the tile that marks everything read.
+const READ_ALL: &str = "read-all";
 const ADD_DISC: f32 = 18.0;
 const ADD_PLUS: u32 = 14;
 const FOLDER_RADIUS: f32 = 16.0;
@@ -278,6 +280,8 @@ pub enum Event {
     Dm(String),
     Join,
     Discover,
+    /// DiscFast+: every unread room marked read at once (`unreads::mark_all`).
+    ReadAll,
     /// A right click on a server, a folder or an unread DM: its menu, where
     /// the pointer was pressed.
     Menu(String, iced::Point),
@@ -335,6 +339,9 @@ pub enum Kind {
     Add,
     /// Discord's Server Discovery tile, after Add a server.
     Discover,
+    /// DiscFast+: Mark everything as read, after Discovery while something
+    /// is unread.
+    ReadAll,
 }
 
 /// One row of the rail.
@@ -435,7 +442,9 @@ impl RailItem {
             Kind::Folder { open: true, .. } => folder + label + 4.0,
             Kind::Folder { open: false, .. } => folder + label + gap,
             Kind::Nested { last, .. } => tile + label + if *last { 4.0 } else { 0.0 } + gap,
-            Kind::Server | Kind::Dm | Kind::Add | Kind::Discover => tile + label + gap,
+            Kind::Server | Kind::Dm | Kind::Add | Kind::Discover | Kind::ReadAll => {
+                tile + label + gap
+            }
         }
     }
 }
@@ -749,6 +758,22 @@ pub fn rail(app: &App, open_folders: &BTreeSet<String>) -> Vec<RailItem> {
             busy: Busy::default(),
             unavailable: false,
         });
+        if items.iter().any(|item| item.unread) {
+            items.push(RailItem {
+                id: READ_ALL.into(),
+                name: "Mark everything as read".into(),
+                icon: None,
+                group_icon: None,
+                kind: Kind::ReadAll,
+                selected: false,
+                unread: false,
+                badge: String::new(),
+                call: false,
+                media: None,
+                busy: Busy::default(),
+                unavailable: false,
+            });
+        }
     }
     #[cfg(feature = "plugins")]
     crate::plugin_slots::mark_rail(state, &mut items);
@@ -1187,6 +1212,7 @@ pub fn update(app: &mut App, event: Event) -> Task<Message> {
         Event::Dm(id) => app.client.dispatch(Action::Open(id)),
         Event::Join => app.client.dispatch(Action::OpenJoinServer),
         Event::Discover => app.client.dispatch(Action::OpenDiscover),
+        Event::ReadAll => crate::unreads::mark_all(app),
         Event::Menu(id, at) => {
             return crate::place_menus::open_place_menu(app, &id, at, false);
         }
@@ -1625,7 +1651,7 @@ impl<'a> View<'a> {
                 continue;
             }
             // The text rail writes its own add and discover lines, below.
-            if matches!(item.kind, Kind::Add | Kind::Discover) {
+            if matches!(item.kind, Kind::Add | Kind::Discover | Kind::ReadAll) {
                 continue;
             }
             let (label, nested, selected, unread, badge, message) = match &item.kind {
@@ -1686,7 +1712,7 @@ impl<'a> View<'a> {
                     item.badge.as_str(),
                     Message::Rail(Event::Server(item.id.clone())),
                 ),
-                Kind::Divider | Kind::Add | Kind::Discover => unreachable!(),
+                Kind::Divider | Kind::Add | Kind::Discover | Kind::ReadAll => unreachable!(),
             };
             let icon = hybrid.then(|| {
                 let lit = selected || self.cx.pointed.rail.as_deref() == Some(item.id.as_str());
@@ -1755,6 +1781,19 @@ impl<'a> View<'a> {
                 "",
                 Message::Rail(Event::Discover),
             ));
+            if self.s.items.iter().any(|item| item.kind == Kind::ReadAll) {
+                content = content.push(self.tree_button(
+                    row_style,
+                    READ_ALL.into(),
+                    String::new(),
+                    hybrid.then(|| self.text_rail_glyph(row_style, Icon::Check, theme.secondary)),
+                    if hybrid { "read all" } else { "✓ read all" }.into(),
+                    false,
+                    false,
+                    "",
+                    Message::Rail(Event::ReadAll),
+                ));
+            }
         }
         let selected =
             self.s.items.iter().find(|item| {
@@ -1783,7 +1822,7 @@ impl<'a> View<'a> {
             .spacing(0);
         for (index, item) in self.s.items.iter().enumerate() {
             // The theme's own add and discover buttons end the row, below.
-            if matches!(item.kind, Kind::Add | Kind::Discover) {
+            if matches!(item.kind, Kind::Add | Kind::Discover | Kind::ReadAll) {
                 continue;
             }
             if item.kind == Kind::Divider {
@@ -1848,6 +1887,18 @@ impl<'a> View<'a> {
                 .width(cell_width)
                 .height(height),
             );
+            if self.s.items.iter().any(|item| item.kind == Kind::ReadAll) {
+                cells = cells.push(
+                    container(self.action_tile(
+                        READ_ALL,
+                        Icon::Check,
+                        "Mark everything as read",
+                        Message::Rail(Event::ReadAll),
+                    ))
+                    .width(cell_width)
+                    .height(height),
+                );
+            }
         }
         let content = crate::widgets::scroll_view(container(cells).padding([0.0, 6.0]))
             .across()
@@ -2772,6 +2823,11 @@ impl<'a> View<'a> {
                 (tile_width, tile_height),
                 Message::Rail(Event::Discover),
             ),
+            Kind::ReadAll => (
+                self.glyph_tile(Icon::Check, pointed),
+                (tile_width, tile_height),
+                Message::Rail(Event::ReadAll),
+            ),
             _ => (
                 self.server_face(item, lit),
                 (tile_width, tile_height),
@@ -2803,7 +2859,7 @@ impl<'a> View<'a> {
             pointed,
             folder: matches!(item.kind, Kind::Folder { .. }),
             open_folder,
-            menu: !matches!(item.kind, Kind::Add | Kind::Discover)
+            menu: !matches!(item.kind, Kind::Add | Kind::Discover | Kind::ReadAll)
                 && !item.id.starts_with(PLUGIN_ITEM),
             draggable: !self.column
                 && self.can_drag()
@@ -2814,7 +2870,7 @@ impl<'a> View<'a> {
                         && discord::parse_server(&item.id).is_some())),
             read: !matches!(
                 item.kind,
-                Kind::Add | Kind::Discover | Kind::Dm | Kind::Divider
+                Kind::Add | Kind::Discover | Kind::ReadAll | Kind::Dm | Kind::Divider
             ) && !item.id.starts_with(PLUGIN_ITEM),
         };
         // A server out of reach in a Discord outage says so, besides
@@ -2855,7 +2911,7 @@ impl<'a> View<'a> {
         // Streamer mode covers a server's or folder's tile and its name's
         // tooltip; a DM's tile is its face, covered with the avatars.
         let cell = match &item.kind {
-            Kind::Add | Kind::Dm => cell,
+            Kind::Add | Kind::ReadAll | Kind::Dm => cell,
             _ => self.cx.cover(crate::privacy::Detail::Servers, cell),
         };
         // An open folder's servers sit on a strip of its colour, from the
