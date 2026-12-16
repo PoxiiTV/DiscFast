@@ -12,16 +12,25 @@ pub fn valid(pin: &str) -> bool {
     (4..=8).contains(&pin.len()) && pin.bytes().all(|b| b.is_ascii_digit())
 }
 
-/// What's kept of `pin`: `salt$hash`, both in hex.
+/// What's kept of `pin`: `salt$hash$digits`, the first two in hex. How
+/// many digits it has is kept so the lock screen can open as the last one
+/// is typed, and count a wrong one, as a phone's does.
 pub fn seal(pin: &str) -> String {
     let salt = uuid::Uuid::new_v4().simple().to_string();
     let hash = stretch(&salt, pin);
-    format!("{salt}${hash}")
+    format!("{salt}${hash}${}", pin.len())
+}
+
+/// How many digits the sealed PIN has; nothing for one sealed before
+/// that was kept.
+pub fn digits(sealed: &str) -> Option<usize> {
+    sealed.splitn(3, '$').nth(2)?.parse().ok()
 }
 
 /// Whether `pin` is the PIN `sealed` was made from.
 pub fn opens(sealed: &str, pin: &str) -> bool {
-    let Some((salt, hash)) = sealed.split_once('$') else {
+    let mut parts = sealed.splitn(3, '$');
+    let (Some(salt), Some(hash)) = (parts.next(), parts.next()) else {
         return false;
     };
     let got = stretch(salt, pin);
@@ -56,6 +65,11 @@ mod tests {
         assert!(!opens("garbage", "1234"));
         // Each seal has its own salt.
         assert_ne!(seal("1234"), sealed);
+        assert_eq!(digits(&seal("123456")), Some(6));
+        // One sealed before the digits were kept still opens.
+        let old = sealed.rsplit_once('$').expect("digits").0;
+        assert!(opens(old, "1234"));
+        assert_eq!(digits(old), None);
     }
 
     #[test]

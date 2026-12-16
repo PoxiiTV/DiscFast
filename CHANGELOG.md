@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.5.6
+
+### 🇪🇸 Español
+- **Nueva pantalla de bloqueo**, más limpia: el logo, el nombre y un punto por cada número que escribes.
+- **Se desbloquea sola** en cuanto escribes el PIN correcto, sin pulsar Intro. Si te equivocas, los puntos se ponen en rojo y se borran.
+- Haz clic donde quieras de la pantalla y sigue escribiendo: el PIN no necesita un campo seleccionado.
+
+### 🇬🇧 English
+- **New lock screen**, cleaner: the logo, the name and a dot for each digit you type.
+- **Unlocks by itself** as soon as you type the right PIN, no Enter needed. A wrong one turns the dots red and clears them.
+- Click anywhere on the screen and keep typing: the PIN doesn't need a field to be selected.
+
 ## v0.5.5
 
 ### 🇪🇸 Español

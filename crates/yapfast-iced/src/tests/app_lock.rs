@@ -4,7 +4,7 @@
 use iced::window;
 use iced_test::simulator::Simulator;
 
-use super::{interact, local, preview, settings::open, shows};
+use super::{local, preview, settings::open, shows};
 use crate::{
     app::{App, Message},
     app_lock::Event,
@@ -26,13 +26,13 @@ fn locked_with(pin: &str) -> (App, tempfile::TempDir) {
 fn without_a_pin_nothing_is_locked() {
     let (app, _folder) = preview();
     assert!(!app.lock.locked);
-    assert!(!shows(&app, "DiscFast is locked"));
+    assert!(!shows(&app, "Enter your PIN"));
 }
 
 #[test]
 fn the_right_pin_unlocks_and_the_tray_locks_again() {
     let (mut app, _folder) = locked_with("2468");
-    assert!(shows(&app, "DiscFast is locked"));
+    assert!(shows(&app, "Enter your PIN"));
     // Letters never get in, and a wrong PIN says so.
     lock(&mut app, Event::Type("12ab34".into()));
     lock(&mut app, Event::Unlock);
@@ -41,7 +41,7 @@ fn the_right_pin_unlocks_and_the_tray_locks_again() {
     lock(&mut app, Event::Type("2468".into()));
     lock(&mut app, Event::Unlock);
     assert!(!app.lock.locked);
-    assert!(!shows(&app, "DiscFast is locked"));
+    assert!(!shows(&app, "Enter your PIN"));
     // Closed to the tray, it asks again.
     app.shell.window = Some(window::Id::unique());
     let _ = app.close_window();
@@ -102,8 +102,31 @@ fn settings_set_change_and_remove_the_pin() {
     assert!(app.layout.prefs.app_pin.is_none());
 }
 
-/// Pictures of the lock screen and its Settings card, in Spanish, into
-/// `.local/capturas`: `cargo test -p yapfast-iced capturas -- --ignored`.
+#[test]
+fn the_last_digit_opens_without_enter() {
+    let (mut app, _folder) = locked_with("135790");
+    lock(&mut app, Event::Type("13579".into()));
+    assert!(app.lock.locked, "one digit short");
+    lock(&mut app, Event::Type("135790".into()));
+    assert!(!app.lock.locked);
+}
+
+#[test]
+fn a_pin_sealed_before_its_length_was_kept_still_opens() {
+    let (mut app, _folder) = preview();
+    let sealed = yapfast_core::app_lock::seal("2468");
+    let old = sealed.rsplit_once('$').expect("length").0.to_owned();
+    app.layout.prefs.app_pin = Some(old);
+    crate::app_lock::relock(&mut app);
+    lock(&mut app, Event::Type("2468".into()));
+    assert!(!app.lock.locked);
+    // Sealed again, with its length.
+    let again = app.layout.prefs.app_pin.clone().expect("kept");
+    assert_eq!(yapfast_core::app_lock::digits(&again), Some(4));
+}
+
+/// The lock screen in Catppuccin Mocha, into `.local/capturas`:
+/// `cargo test -p yapfast-iced capturas -- --ignored`.
 #[test]
 #[ignore = "writes pictures"]
 fn capturas() {
@@ -125,15 +148,11 @@ fn capturas() {
         std::fs::copy(written.path(), out.join(name)).expect("copied");
     };
     let (mut app, _folder) = locked_with("2468");
-    app.shell.frame = iced::Size::new(1280.0, 800.0);
+    assert!(app.choose_theme("catppuccin-mocha"));
+    app.shell.frame = iced::Size::new(1100.0, 700.0);
     crate::window_bar::fit_window(&mut app);
+    lock(&mut app, Event::Type("246".into()));
     save(&app, "bloqueo.png");
-    lock(&mut app, Event::Type("1111".into()));
-    lock(&mut app, Event::Unlock);
+    lock(&mut app, Event::Type("2461".into()));
     save(&app, "bloqueo-incorrecto.png");
-    lock(&mut app, Event::Type("2468".into()));
-    lock(&mut app, Event::Unlock);
-    open(&mut app, Section::Window);
-    interact(&mut app, |_| {});
-    save(&app, "ajustes-pin.png");
 }
