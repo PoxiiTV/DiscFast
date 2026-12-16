@@ -11,7 +11,7 @@ let
   toolchain = pkgs.rust-bin.fromRustupToolchainFile ../rust-toolchain.toml;
   rustPlatform = pkgs.makeRustPlatform { cargo = toolchain; rustc = toolchain; };
   llvmPackages = pkgs.llvmPackages_23;
-  id = "io.github.yapfast.Yapfast";
+  id = "io.github.yapfast.DiscFast";
   # glibc 2.43 and 2.44 changed the default versions of these libm symbols.
   # Tail-call their compatibility versions to keep the AppImage's ABI floor.
   isAarch64 = pkgs.stdenv.hostPlatform.isAarch64;
@@ -34,7 +34,7 @@ let
   '');
 in
 rustPlatform.buildRustPackage {
-  pname = "yapfast";
+  pname = "discfast";
   inherit ((lib.importTOML ../Cargo.toml).package) version;
   # Only what the build reads, so a change to the docs or tests rebuilds nothing.
   src = lib.fileset.toSource {
@@ -42,6 +42,8 @@ rustPlatform.buildRustPackage {
     fileset = lib.fileset.unions [
       ../Cargo.toml ../Cargo.lock ../build.rs ../src ../crates ../vendor ../packaging
       ../assets/fonts ../assets/icons ../assets/keybinds ../assets/sounds ../assets/themes ../assets/twemoji
+      # DiscFast: the interface in Spanish (crates/yapfast-iced-kit/src/i18n.rs).
+      ../assets/i18n
       # The plugins page's preview fixture.
       ../testing/plugins/word-filter/yapfast-plugin.json
       # A workspace member, which cargo reads even though the build leaves it out.
@@ -96,13 +98,14 @@ rustPlatform.buildRustPackage {
   stripAllList = [ "bin" ];
   postInstall = ''
     install -Dm644 assets/icons/app/icon.svg "$out/share/icons/hicolor/scalable/apps/${id}.svg"
-    install -Dm644 packaging/linux/${id}.desktop -t "$out/share/applications"
-    install -Dm644 packaging/linux/${id}.metainfo.xml -t "$out/share/metainfo"
+    # DiscFast: upstream's file names, so merges stay simple; installed under DiscFast's id.
+    install -Dm644 packaging/linux/io.github.yapfast.Yapfast.desktop "$out/share/applications/${id}.desktop"
+    install -Dm644 packaging/linux/io.github.yapfast.Yapfast.metainfo.xml "$out/share/metainfo/${id}.metainfo.xml"
     # The GPU, audio and screen capture libraries are loaded at runtime, and
     # NixOS keeps the GPU driver's in /run/opengl-driver. fc-match finds the
     # system's font for a script or character the UI font lacks; the
     # system's own comes first, and NixOS may have none on its PATH.
-    wrapProgram "$out/bin/yapfast" \
+    wrapProgram "$out/bin/discfast" \
       --prefix LD_LIBRARY_PATH : ${lib.makeLibraryPath native.runtimeLibraries} \
       --suffix LD_LIBRARY_PATH : /run/opengl-driver/lib \
       --suffix PATH : ${lib.makeBinPath [ pkgs.fontconfig ]}
@@ -112,9 +115,9 @@ rustPlatform.buildRustPackage {
   '';
   meta = {
     description = "Native Discord client that stays light on memory";
-    homepage = "https://github.com/yapfast/yapfast";
+    homepage = "https://github.com/PoxiiTV/DiscFast";
     license = lib.licenses.gpl3Plus;
-    mainProgram = "yapfast";
+    mainProgram = "discfast";
     platforms = [ "x86_64-linux" "aarch64-linux" ];
   };
 }

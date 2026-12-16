@@ -370,7 +370,7 @@ mod linux {
 
     /// What the switch claims: Discord's links, and Yapfast's own, which
     /// another app may have been chosen for.
-    const SCHEMES: [&str; 2] = ["x-scheme-handler/discord", "x-scheme-handler/yapfast"];
+    const SCHEMES: [&str; 2] = ["x-scheme-handler/discord", "x-scheme-handler/discfast"];
     const DEFAULTS: &str = "[Default Applications]";
     /// In the data folder: each scheme's line in `mimeapps.list` before
     /// Yapfast claimed it, as it was, or nothing when there was none.
@@ -626,7 +626,7 @@ mod linux {
                 claimed.contains("[Added Associations]\nx-scheme-handler/discord=other.desktop;")
             );
             assert!(claimed.contains(&format!(
-                "x-scheme-handler/yapfast={};\n\n[Removed",
+                "x-scheme-handler/discfast={};\n\n[Removed",
                 desktop()
             )));
             // A second claim keeps what the first kept.
@@ -644,7 +644,7 @@ mod linux {
             assert_eq!(
                 read(&folders.list),
                 format!(
-                    "[Default Applications]\nx-scheme-handler/discord={0};\nx-scheme-handler/yapfast={0};\n",
+                    "[Default Applications]\nx-scheme-handler/discord={0};\nx-scheme-handler/discfast={0};\n",
                     desktop()
                 )
             );

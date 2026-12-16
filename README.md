@@ -4,8 +4,8 @@
 
 <br />
 
-![Versión](https://img.shields.io/badge/versión-0.5.4-fb7185?style=flat-square&labelColor=150f14)
-![Plataforma](https://img.shields.io/badge/Windows-10%20%7C%2011-5fd7ff?style=flat-square&labelColor=150f14)
+![Versión](https://img.shields.io/badge/versión-0.5.7-fb7185?style=flat-square&labelColor=150f14)
+![Plataforma](https://img.shields.io/badge/Windows%20%7C%20Linux-x64-5fd7ff?style=flat-square&labelColor=150f14)
 ![Idioma](https://img.shields.io/badge/idioma-castellano-ffb454?style=flat-square&labelColor=150f14)
 ![NitroFAST](https://img.shields.io/badge/NitroFAST-incluido-a06bff?style=flat-square&labelColor=150f14)
 ![RAM](https://img.shields.io/badge/RAM-~30%20MB-34e0a1?style=flat-square&labelColor=150f14)
@@ -23,7 +23,7 @@ Sin navegador dentro: arranca al instante, gasta unos 30 MB de RAM y trae NitroF
 
 ## 🎯 Qué es
 
-DiscFast es un cliente de Discord para Windows escrito en **Rust**. No es la web de
+DiscFast es un cliente de Discord para Windows y Linux escrito en **Rust**. No es la web de
 Discord metida en un Chromium como la app oficial: habla directamente con Discord y
 dibuja su propia ventana, como un juego. Por eso abre en un instante y se queda en
 **~30 MB de RAM**, donde la app oficial ronda los **700 MB**.
@@ -47,6 +47,7 @@ Siempre la última versión, con un clic:
 |---|---|
 | **[⬇️ Instalador](https://github.com/PoxiiTV/DiscFast/releases/latest/download/DiscFast-windows-x64-setup.exe)** | Accesos directos, enlaces `discord://` opcionales y **se actualiza solo** |
 | **[⬇️ Portable](https://github.com/PoxiiTV/DiscFast/releases/latest/download/DiscFast-windows-x64-portable.exe)** | Un solo `.exe`: lo abres y listo (sin plugins, que necesitan el instalador) |
+| **[🐧 Linux (AppImage)](https://github.com/PoxiiTV/DiscFast/releases/latest/download/DiscFast-linux-x86_64.AppImage)** | Un solo archivo para cualquier distribución (Ubuntu 24.04, Fedora 40 o más nuevas): dale permiso de ejecución y ábrelo. **Se actualiza solo** y se añade al menú de aplicaciones |
 
 Todas las versiones y sus novedades, en **[Releases](../../releases)**.
 
@@ -86,8 +87,10 @@ release.bat   :: firma y publica la versión de Cargo.toml en GitHub
 ```
 
 Para publicar: sube la versión en `Cargo.toml`, escribe su sección en `CHANGELOG.md` y
-ejecuta `release.bat`. Firma con `%USERPROFILE%\.discfast\minisign.key`: guárdala a
-salvo, sin ella las copias instaladas no aceptan versiones nuevas.
+ejecuta `publish.bat` y después `release.bat`. La versión de Linux se compila sola en
+GitHub Actions mientras se compila la de Windows en tu PC; luego las dos se firman aquí con
+`%USERPROFILE%\.discfast\minisign.key`: guárdala a salvo, sin ella las copias instaladas no
+aceptan versiones nuevas. La clave nunca sale de tu PC.
 
 ### 🗃️ Estructura
 
@@ -114,7 +117,7 @@ python scripts\discfast-i18n.py missing
 
 ## 🇬🇧 English
 
-**DiscFast** is a native Discord client for Windows, written in Rust: no browser inside,
+**DiscFast** is a native Discord client for Windows and Linux, written in Rust: no browser inside,
 about **30 MB of RAM** against ~700 MB for the official app, and a Spanish interface.
 
 - **NitroFAST** built in: use any server's emoji and stickers without Nitro (sent as a
@@ -125,7 +128,9 @@ about **30 MB of RAM** against ~700 MB for the official app, and a Spanish inter
 - **Themes** with an app icon in each theme's colour, signed **auto-updates** from this
   repository, sandboxed **plugins**, and **no telemetry**.
 - Download the latest [installer](https://github.com/PoxiiTV/DiscFast/releases/latest/download/DiscFast-windows-x64-setup.exe)
-  or [single-file portable](https://github.com/PoxiiTV/DiscFast/releases/latest/download/DiscFast-windows-x64-portable.exe). Build with `build.bat`; publish with `release.bat`.
+  or [single-file portable](https://github.com/PoxiiTV/DiscFast/releases/latest/download/DiscFast-windows-x64-portable.exe),
+  or the [Linux AppImage](https://github.com/PoxiiTV/DiscFast/releases/latest/download/DiscFast-linux-x86_64.AppImage)
+  (self-updating). Build with `build.bat`; publish with `release.bat`, which builds Linux on GitHub Actions.
 
 Discord's Terms don't allow third-party clients: using one carries a (low) risk of
 account action.

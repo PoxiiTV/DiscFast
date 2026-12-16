@@ -74,8 +74,10 @@ def main():
     webrtc = Path(os.environ["LK_CUSTOM_WEBRTC"])
     output = args.output or ROOT / "target/dist/linux"
     output.mkdir(parents=True, exist_ok=True)
-    base = f"Yapfast-{version}"
-    image = output / f"{base}-{arch}.AppImage"
+    base = f"DiscFast-{version}"
+    # A fixed name, so releases/latest/download/ links always reach it; it
+    # ends as the updater looks for (src/update/install.rs).
+    image = output / f"DiscFast-linux-{arch}.AppImage"
     source_path = output / f"{base}-source.zip"
     build = json.loads((parts / "build.json").read_text())
     with tempfile.TemporaryDirectory(prefix="yapfast-linux-package-") as temporary:
@@ -91,7 +93,7 @@ def main():
             *(path for path in appdir.rglob("*") if path.is_dir() and not path.is_symlink()),
         ]:
             directory.chmod(0o755)
-        executable = appdir / "usr/bin/yapfast"
+        executable = appdir / "usr/bin/discfast"
         with (
             executable.open("rb") as stream,
             mmap(stream.fileno(), 0, access=ACCESS_READ) as contents,
@@ -101,14 +103,14 @@ def main():
                     f"{executable} names {Path.home()}; it should come from the Nix build"
                 )
 
-        doc = appdir / "usr/share/doc/yapfast"
+        doc = appdir / "usr/share/doc/discfast"
         doc.mkdir(parents=True)
         shutil.copy2(ROOT / "LICENSE", doc / "LICENSE")
         (doc / "SOURCE.txt").write_text(
-            f"The source code of this build of Yapfast {version} is published with it:\n\n"
-            f"  https://github.com/yapfast/yapfast/releases/tag/v{version}\n"
+            f"The source code of this build of DiscFast {version} is in its repository:\n\n"
+            f"  https://github.com/PoxiiTV/DiscFast/tree/v{version}\n"
             f"  {source_path.name}, SHA-256 in BUILD.json\n\n"
-            "and in the repository, https://github.com/yapfast/yapfast. The licenses folder\n"
+            "DiscFast is based on Yapfast, https://github.com/yapfast/yapfast. The licenses folder\n"
             "holds every dependency's own license and notices.\n",
             encoding="utf-8",
         )

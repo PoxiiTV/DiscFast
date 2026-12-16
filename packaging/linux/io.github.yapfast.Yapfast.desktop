@@ -1,12 +1,12 @@
 [Desktop Entry]
 Type=Application
-Name=Yapfast
+Name=DiscFast
 GenericName=Chat
-Comment=Chat and voice for Matrix and Discord
-Exec=yapfast --open-link %u
-Icon=io.github.yapfast.Yapfast
+Comment=Cliente de Discord nativo y ligero
+Exec=discfast --open-link %u
+Icon=io.github.yapfast.DiscFast
 Terminal=false
 Categories=Network;InstantMessaging;Chat;
-MimeType=x-scheme-handler/yapfast;
-Keywords=Matrix;Discord;Voice;
-StartupWMClass=io.github.yapfast.Yapfast
+MimeType=x-scheme-handler/discfast;
+Keywords=Discord;Chat;Voz;Voice;
+StartupWMClass=io.github.yapfast.DiscFast

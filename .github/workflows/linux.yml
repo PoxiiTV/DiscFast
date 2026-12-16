@@ -1,0 +1,35 @@
+# Compila la AppImage de Linux de una versión. La lanza release.bat y luego la
+# descarga, la firma junto a los .exe en el PC y la publica: aquí no hay
+# secretos ni se publica nada.
+name: Linux
+run-name: Linux ${{ inputs.tag }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Versión (vX.Y.Z)
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  appimage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - name: Libera espacio en disco
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+      - uses: actions/checkout@v4
+      - uses: DeterminateSystems/nix-installer-action@main
+      - name: Compila la AppImage
+        run: bash scripts/build-appimage
+      - name: Comprueba que arranca
+        run: target/dist/linux/DiscFast-linux-x86_64.AppImage --appimage-extract-and-run --version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: target/dist/linux/DiscFast-linux-x86_64.AppImage
+          retention-days: 7
+          compression-level: 0
