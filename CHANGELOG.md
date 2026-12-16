@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.5.4
+
+### 🇪🇸 Español
+- **Tienda de plugins propia**: Ajustes → Plugins lee el catálogo de DiscFast, con todos los plugins de Yapfast (se sincroniza cada día) y los de DiscFast.
+- **Eliminao**, el primer plugin de DiscFast: mensajes temporales que se borran solos cuando pasa el tiempo que eliges. Instálalo desde la tienda si lo quieres.
+
+### 🇬🇧 English
+- **Its own plugin store**: Settings → Plugins reads DiscFast's catalog, with every Yapfast plugin (synced daily) and DiscFast's own.
+- **Eliminao**, DiscFast's first plugin: temporary messages that delete themselves after the time you choose. Install it from the store if you want it.
+
 ## v0.5.3
 
 ### 🇪🇸 Español

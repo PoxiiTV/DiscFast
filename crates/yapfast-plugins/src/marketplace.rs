@@ -54,8 +54,9 @@ use super::page::{Installed, Kind, Listing, Origin, Update};
 /// The scheme a listing's icon is asked for under: `plugin-icon://<id>`.
 pub const ICON_SCHEME: &str = "plugin-icon://";
 
-/// The Yapfast organization's registry.
-pub const REGISTRY: &str = "https://github.com/yapfast/plugins";
+/// DiscFast's registry: Yapfast's entries, synced daily, and DiscFast's own
+/// (github.com/PoxiiTV/discfast-plugins, `scripts/sync.py`).
+pub const REGISTRY: &str = "https://github.com/PoxiiTV/discfast-plugins";
 
 /// The variable that points browsing at another registry, which is how a
 /// registry is tried before it is published and how the tests reach a

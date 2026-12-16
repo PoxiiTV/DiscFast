@@ -4,7 +4,7 @@
 
 <br />
 
-![Versión](https://img.shields.io/badge/versión-0.5.3-fb7185?style=flat-square&labelColor=150f14)
+![Versión](https://img.shields.io/badge/versión-0.5.4-fb7185?style=flat-square&labelColor=150f14)
 ![Plataforma](https://img.shields.io/badge/Windows-10%20%7C%2011-5fd7ff?style=flat-square&labelColor=150f14)
 ![Idioma](https://img.shields.io/badge/idioma-castellano-ffb454?style=flat-square&labelColor=150f14)
 ![NitroFAST](https://img.shields.io/badge/NitroFAST-incluido-a06bff?style=flat-square&labelColor=150f14)
@@ -63,7 +63,7 @@ Todas las versiones y sus novedades, en **[Releases](../../releases)**.
 | 🔔 **Sonidos de Discord** | Los sonidos de DiscFast por defecto, o los **originales de Discord** con un botón en **Ajustes → Sonidos** (se descargan de Discord en tu PC) |
 | 🎨 **Temas e iconos** | Hoguera por defecto y 20 temas más (Catppuccin, Dracula, Nord, Gruvbox…). El icono de la app toma el color de cada tema |
 | 🎙️ **Voz y vídeo** | Llamadas, cámara y compartir pantalla hasta 1440p 60 fps, con supresión de ruido y codificación por la gráfica |
-| 🧩 **Plugins y temas** | Tienda de plugins en sandbox (sin acceso a tu cuenta) y tienda de temas |
+| 🧩 **Plugins y temas** | Tienda con los plugins de Yapfast y los de DiscFast, como **Eliminao** (mensajes temporales), en sandbox y sin acceso a tu cuenta; y tienda de temas |
 | 🔄 **Actualizaciones firmadas** | Busca versiones nuevas en este repositorio y solo instala las firmadas con la clave de DiscFast |
 | 🛡️ **Sin telemetría** | Nada de analíticas ni informes: tu cuenta solo habla con Discord |
 
