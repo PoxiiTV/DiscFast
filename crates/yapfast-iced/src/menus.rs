@@ -272,6 +272,10 @@ pub enum MenuAct {
     Reply,
     Forward,
     CopyText,
+    /// DiscFast+: translate the message, or show its original again.
+    Translate,
+    /// DiscFast+: the menu's person's permissions (`permissions`).
+    Permissions,
     CopySelection,
     EndPoll,
     /// Pin, or unpin.
@@ -723,6 +727,13 @@ pub fn open_menu(app: &mut App, index: usize, at: Point) -> Task<Message> {
     }
     if !message.body.is_empty() {
         rows.push(row(MenuAct::CopyText, "Copy text", Icon::Copy).shortcut(Shortcut::Char('c')));
+    }
+    if !message.body.trim().is_empty() && crate::translate::on(app) {
+        rows.push(if state.translations.contains_key(&message.item) {
+            row(MenuAct::Translate, "Show original", Icon::Translate)
+        } else {
+            row(MenuAct::Translate, "Translate", Icon::Translate)
+        });
     }
     if crate::timeline::selection::copied_selection(app).is_some() {
         rows.push(row(
@@ -1465,6 +1476,10 @@ pub fn act(
                 ));
             Task::batch([app.sync(), focus])
         }
+        MenuAct::Translate => Task::batch([
+            crate::translate::update(app, crate::translate::Event::Toggle(item)),
+            focus,
+        ]),
         MenuAct::CopyText => {
             let body = app
                 .client
@@ -1546,6 +1561,10 @@ pub fn act(
             // Asked after the choice, which may have opened settings
             // that keep the keys from the composer.
             Task::batch([chose, crate::composer::refocus(app)])
+        }
+        MenuAct::Permissions => {
+            crate::permissions::open(app, &place.unwrap_or_default());
+            focus
         }
         MenuAct::Person(choice) => {
             let user = place.unwrap_or_default();

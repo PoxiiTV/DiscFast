@@ -24,9 +24,45 @@ impl<'a> Page<'a> {
                 .push(self.flip(Key::NitroFast, on, Pref::NitroFast))
                 .view(look),
         );
+        let translator = prefs.translator.unwrap_or(true);
+        let languages: Vec<&str> = yapfast_core::translation::LANGUAGES
+            .iter()
+            .map(|(_, name)| *name)
+            .collect();
+        let to = prefs.translate_to.as_deref().unwrap_or("en");
+        let to = yapfast_core::translation::LANGUAGES
+            .iter()
+            .position(|(code, _)| *code == to)
+            .unwrap_or(0);
+        let mut card = self.card(Card::Translator).push(self.flip(
+            Key::Translator,
+            translator,
+            Pref::Translator,
+        ));
+        if translator {
+            card = card
+                .push(
+                    self.row(Key::TranslateTo)
+                        .end(self.end_dropdown(
+                            crate::settings::Drop::TranslateTo,
+                            &languages,
+                            to,
+                            |place| super::pref(Pref::TranslateTo(place)),
+                        ))
+                        .view(look),
+                )
+                .push(
+                    self.row(Key::DeepLKey)
+                        .below(crate::translate::key_settings(&self.cx))
+                        .view(look),
+                );
+        }
+        parts.extend(card.view(look));
+        let split = prefs.split_long.unwrap_or(true);
         let typing = prefs.share_typing.unwrap_or(true);
         parts.extend(
             self.card(Card::Extras)
+                .push(self.flip(Key::SplitLong, split, Pref::SplitLong))
                 .push(
                     self.switch(
                         Key::GhostTyping,

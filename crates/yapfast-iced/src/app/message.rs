@@ -43,6 +43,10 @@ pub enum Message {
     Mfa(mfa::Event),
     /// The PIN lock and its Settings fields (`app_lock`).
     Lock(crate::app_lock::Event),
+    /// DiscFast+'s translator (`translate`).
+    Translate(crate::translate::Event),
+    /// DiscFast+'s permissions viewer closed (`permissions`).
+    ClosePermissions,
     /// Manage Accounts (`accounts.rs`).
     Accounts(crate::accounts::Event),
     /// A command from the test display's control file.

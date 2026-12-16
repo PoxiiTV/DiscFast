@@ -214,6 +214,30 @@ fn capturas() {
         }
     });
     save(&app, "rail.png");
+    let item = app
+        .client
+        .state()
+        .messages
+        .iter()
+        .find(|message| !message.own && !message.body.is_empty())
+        .expect("someone's message")
+        .item
+        .clone();
+    let translate = |app: &mut App, event| {
+        let _ = app.update(Message::Translate(event));
+    };
+    translate(&mut app, crate::translate::Event::Toggle(item.clone()));
+    translate(
+        &mut app,
+        crate::translate::Event::Translated(
+            item,
+            Ok((
+                "¿Hay alguien por aquí esta noche?".into(),
+                "en".into(),
+            )),
+        ),
+    );
+    save(&app, "traduccion.png");
     open(&mut app, Section::DiscFastPlus);
     save(&app, "discfast-plus.png");
 }

@@ -2,6 +2,14 @@
 
 use super::*;
 
+/// DiscFast+: a long message's parts still to go, in its room, and the
+/// whole text, which a failed part leaves back in the composer.
+pub(super) struct Split {
+    pub room: String,
+    pub rest: std::collections::VecDeque<String>,
+    pub original: String,
+}
+
 impl Application {
     pub(super) fn edit_last(&mut self) -> Vec<Effect> {
         // Up in an empty option of a command being written, or in the `/`
@@ -474,6 +482,41 @@ impl Application {
         }
     }
 
+    /// DiscFast+: a Discord draft longer than Discord takes is cut in parts
+    /// (`crate::split`): the draft becomes the first, the rest wait their
+    /// turn (`Event::SendResult`). False when it's too long even for that,
+    /// and saying so.
+    fn split_long(&mut self, id: &str) -> bool {
+        if !self.state.split_long || Network::of(id) != Network::Discord || self.split.is_some() {
+            return true;
+        }
+        let Some(draft) = self.state.drafts.get(id) else {
+            return true;
+        };
+        let parts = crate::split::split(draft, crate::split::limit(self.discord_nitro()));
+        if parts.len() < 2 {
+            return true;
+        }
+        if parts.len() > crate::split::MOST {
+            self.state.notice = Some(format!(
+                "Too long even split: it would take {} messages, and {} is the most.",
+                parts.len(),
+                crate::split::MOST
+            ));
+            return false;
+        }
+        let original = draft.clone();
+        let mut parts = parts.into_iter();
+        let first = parts.next().unwrap_or_default();
+        self.state.drafts.insert(id.to_owned(), first);
+        self.split = Some(Split {
+            room: id.to_owned(),
+            rest: parts.collect(),
+            original,
+        });
+        true
+    }
+
     /// Sends `text` in a room as its composer would, leaving what the
     /// composer holds as it was.
     pub(super) fn send_text_in(&mut self, room: String, text: String) -> Vec<Effect> {
@@ -498,6 +541,9 @@ impl Application {
     /// room's, or the thread's beside it.
     pub(super) fn send_in(&mut self, id: String) -> Vec<Effect> {
         if !self.state.can_send_in(&id) || self.slowmode_holds(&id) {
+            return vec![];
+        }
+        if !self.split_long(&id) {
             return vec![];
         }
         #[cfg(feature = "plugins")]

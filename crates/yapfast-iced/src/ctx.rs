@@ -121,6 +121,8 @@ pub struct Ctx<'a> {
     pub toast: Option<&'a crate::privacy_notice::Toast>,
     /// The PIN lock (`app_lock`).
     pub lock: &'a crate::app_lock::Lock,
+    /// DiscFast+'s translator (`translate`).
+    pub translator: &'a crate::translate::Translator,
 }
 
 /// What shows beside and over the conversation, which the root works out

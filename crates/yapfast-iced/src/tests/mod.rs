@@ -448,6 +448,7 @@ mod server_dialogs;
 mod settings;
 mod shell;
 mod app_lock;
+mod translate;
 mod shortcuts;
 mod signin;
 mod threads;

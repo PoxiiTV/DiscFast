@@ -830,6 +830,13 @@ impl App {
         crate::members::report_shown(self);
     }
 
+    /// DiscFast: the rows whose decorations changed without their messages
+    /// (a translation came) laid out and measured again; the rest stay.
+    pub fn remeasure(&mut self) {
+        let same = self.timeline.messages.clone();
+        self.measure(&same, false);
+    }
+
     /// Works out the rows' looks and heights for the current messages,
     /// keeping the text laid out for messages that are the same `Arc` as in
     /// `old`, and the heights of those laid out the same way; row 0's only
@@ -913,8 +920,10 @@ impl App {
         // decorations changed since is laid out and measured again.
         let decor = |item: &str| crate::code::decor(state, item);
         #[cfg(feature = "plugins")]
-        let decorated =
-            state.plugin_slots.is_some() || !state.plugin_sent_by.is_empty() || state.nitro_fast;
+        let decorated = state.plugin_slots.is_some()
+            || !state.plugin_sent_by.is_empty()
+            || state.nitro_fast
+            || !state.translations.is_empty();
         #[cfg(not(feature = "plugins"))]
         let decorated = false;
         let decor_same = |before: usize, index: usize| {

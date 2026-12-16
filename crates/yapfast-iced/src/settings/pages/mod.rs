@@ -101,6 +101,11 @@ pub enum Pref {
     ShareTyping(bool),
     ReplyPing(bool),
     StripTracking(bool),
+    /// DiscFast+'s translator, and the language the draft goes into, by its
+    /// place in `yapfast_core::translation::LANGUAGES`.
+    Translator(bool),
+    TranslateTo(usize),
+    SplitLong(bool),
     NitroFast(bool),
     Notifications(bool),
     NotificationText(bool),
@@ -385,6 +390,21 @@ impl Settings {
                 prefs.nitro_fast = Some(on);
                 cx.keep("nitro_fast", on);
                 cx.dispatch(Action::NitroFast(on));
+            }
+            Pref::SplitLong(on) => {
+                prefs.split_long = Some(on);
+                cx.keep("split_long", on);
+                cx.dispatch(Action::SplitLong(on));
+            }
+            Pref::Translator(on) => {
+                prefs.translator = Some(on);
+                cx.keep("translator", on);
+            }
+            Pref::TranslateTo(place) => {
+                if let Some((code, _)) = yapfast_core::translation::LANGUAGES.get(place) {
+                    prefs.translate_to = Some((*code).to_owned());
+                    cx.keep("translate_to", code);
+                }
             }
             Pref::StripTracking(on) => {
                 prefs.strip_tracking = Some(on);

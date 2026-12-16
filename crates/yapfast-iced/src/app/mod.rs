@@ -303,6 +303,10 @@ pub struct App {
     pub mfa: mfa::Mfa,
     /// The PIN lock (`app_lock`).
     pub lock: crate::app_lock::Lock,
+    /// DiscFast+'s translator (`translate`).
+    pub translator: crate::translate::Translator,
+    /// DiscFast+'s permissions viewer, while open (`permissions`).
+    pub permissions: Option<crate::permissions::Shown>,
     /// Manage Accounts' Add Account step.
     pub accounts: crate::accounts::Accounts,
 }
@@ -511,10 +515,13 @@ impl App {
             linking: None,
             mfa: mfa::Mfa::default(),
             lock: Default::default(),
+            translator: Default::default(),
+            permissions: None,
             accounts: Default::default(),
         };
         crate::window_bar::fit_window(&mut app);
         crate::app_lock::start(&mut app);
+        crate::translate::start(&mut app);
         app.follow_protected();
         app.sync_cues();
         app.follow_popups();
@@ -769,6 +776,11 @@ impl App {
             Message::Timeline(event) => crate::timeline::update(self, event),
             Message::DismissNotice => crate::banners::dismiss_notice(self),
             Message::Lock(event) => crate::app_lock::update(self, event),
+            Message::Translate(event) => crate::translate::update(self, event),
+            Message::ClosePermissions => {
+                crate::permissions::close(self);
+                Task::none()
+            }
             #[cfg(feature = "plugins")]
             Message::Plugin(input) => {
                 self.client

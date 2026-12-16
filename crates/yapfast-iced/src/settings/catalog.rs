@@ -41,6 +41,7 @@ pub enum Card {
     MessageSending,
     MessageShortcuts,
     NitroFast,
+    Translator,
     Extras,
     Notifications,
     Language,
@@ -87,6 +88,7 @@ impl Card {
             Card::MessageShortcuts => "Shortcuts",
             Card::NitroFast => "NitroFAST",
             Card::Extras => "Extras",
+            Card::Translator => "Translator",
             Card::Notifications => "Desktop notifications",
             Card::Language => "App language",
             Card::DateTime => "Date and time",
@@ -126,7 +128,9 @@ impl Card {
                 Section::Messages
             }
             Card::Notifications => Section::Notifications,
-            Card::NitroFast | Card::Extras | Card::AppLock => Section::DiscFastPlus,
+            Card::NitroFast | Card::Translator | Card::Extras | Card::AppLock => {
+                Section::DiscFastPlus
+            }
             Card::Language | Card::DateTime => Section::LanguageTime,
             Card::Reading | Card::Density | Card::Motion | Card::Animations => {
                 Section::Accessibility
@@ -304,6 +308,17 @@ catalog! {
         "Others still show here when they type.", "", "typing indicator";
     ReplyPing in MessageSending: "Mention people you reply to",
         "They get notified of your reply. Switch it for one reply with @ On on the reply bar.", "", "ping";
+    Translator in Translator: "Translate messages",
+        "A Translate button on others' messages, and one in the message box for what you write.",
+        "The text goes to Google's translator (MyMemory if Google won't answer), or to DeepL with your key.",
+        "translation language deepl google";
+    TranslateTo in Translator: "Translate what you write into", "", "", "language";
+    DeepLKey in Translator: "DeepL key",
+        "Optional. DeepL translates better; its free plan gives 500,000 characters a month.",
+        "The key is kept with your Discord session, never in a settings file.", "api";
+    SplitLong in Extras: "Split long messages",
+        "A message longer than Discord takes goes as several, cut between paragraphs or sentences, up to 5.",
+        "", "2000 characters limit";
     GhostTyping in Extras: "Ghost mode",
         "Write without others seeing \"typing...\". You still see when they type.", "", "invisible typing silent";
     NitroFast in NitroFast: "NitroFAST",

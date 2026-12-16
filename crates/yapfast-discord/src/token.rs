@@ -867,21 +867,30 @@ pub(crate) fn cache_key() -> Result<crate::cache::Key> {
     Ok(key)
 }
 
-/// DiscFast's PIN lock, as `yapfast_core::app_lock` keeps it: beside the
-/// logins, so it goes only with access to them. Signing out keeps it.
-const APP_LOCK: &str = "discfast-app-lock";
-
-/// The PIN lock's credential, if one is set.
-pub fn app_lock() -> Result<Option<String>> {
-    with_vault(|vault| vault.read(APP_LOCK))
+/// DiscFast's own credentials beside the logins, so they go only with
+/// access to them: the PIN lock (`discfast-app-lock`) and the translator's
+/// DeepL key (`discfast-deepl-key`). Signing out keeps them. Only names that
+/// start with `discfast-` are read or kept, so these never reach a login.
+pub fn discfast_secret(name: &str) -> Result<Option<String>> {
+    ensure_discfast(name)?;
+    with_vault(|vault| vault.read(name))
 }
 
-/// Keeps the PIN lock's credential, or with none removes it.
-pub fn set_app_lock(value: Option<&str>) -> Result<()> {
+/// Keeps one of DiscFast's own credentials, or with none removes it.
+pub fn set_discfast_secret(name: &str, value: Option<&str>) -> Result<()> {
+    ensure_discfast(name)?;
     with_vault(|vault| match value {
-        Some(value) => vault.write(APP_LOCK, value),
-        None => vault.delete(APP_LOCK),
+        Some(value) => vault.write(name, value),
+        None => vault.delete(name),
     })
+}
+
+fn ensure_discfast(name: &str) -> Result<()> {
+    if name.starts_with("discfast-") {
+        Ok(())
+    } else {
+        bail!("{name} isn't one of DiscFast's own credentials")
+    }
 }
 
 /// Forgets every account on this device, and the files kept for them.

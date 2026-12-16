@@ -880,6 +880,14 @@ pub(crate) fn preview_view(ctx: crate::ctx::Ctx<'_>, which: Writing) -> Element<
     container(panel).padding([8, 10]).width(Length::Fill).into()
 }
 
+/// DiscFast+: the draft replaced whole, as the translator does, the field
+/// showing it with the caret at its end.
+pub fn replace_draft(app: &mut App, text: String) -> Task<Message> {
+    app.composer.draft.reset(&text);
+    keep_text(app, Writing::Draft, text);
+    operation::focus(COMPOSER)
+}
+
 /// The core's draft or edit takes a field's text.
 fn keep_text(app: &mut App, which: Writing, text: String) {
     match which {
@@ -1451,6 +1459,24 @@ fn composer_box<'a>(ctx: crate::ctx::Ctx<'a>, look: &Look) -> Element<'a, Messag
             tint(Tab::Stickers),
             opens(Tab::Stickers).filter(|_| state.can_pick_stickers()),
         )));
+    }
+    // DiscFast+: the draft into the chosen language, to read before sending.
+    if look.enabled && !commanding && ctx.layout.prefs.translator.unwrap_or(true) {
+        let busy = ctx.translator.busy();
+        buttons = buttons.push(lift(
+            ctx.look
+                .icon_button(
+                    Icon::Translate,
+                    if busy {
+                        "Translating…"
+                    } else {
+                        "Translate before sending"
+                    },
+                    (!busy).then_some(Message::Translate(crate::translate::Event::Draft)),
+                )
+                .size(32.0, 22)
+                .into(),
+        ));
     }
     // A plugin's buttons sit with Yapfast's own, before the emoji's. They
     // answer about the open room, as the composer's `composer.*` calls do.

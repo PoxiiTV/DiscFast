@@ -68,6 +68,7 @@ mod matrix_video;
 mod matrix_voice;
 pub mod mention;
 pub mod nitro_fast;
+pub mod translation;
 pub mod meter;
 pub mod network;
 pub mod new_tags;
@@ -88,6 +89,7 @@ pub mod session;
 pub mod soundboard;
 pub mod sounds;
 pub mod spoiler;
+pub mod split;
 pub mod startup;
 #[cfg(feature = "discord")]
 pub mod stream_audio;

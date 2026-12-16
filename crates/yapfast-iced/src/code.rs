@@ -39,13 +39,29 @@ pub fn decor(state: &AppState, item: &str) -> (u64, crate::markdown::Decor) {
         };
         // A message a plugin sent says so under it, which changes its height.
         let sent = u64::from(state.plugin_sent_by.contains_key(item)) << 1;
-        (key ^ sent ^ nitro_fast(state, item, &mut marks), marks)
+        (
+            key ^ sent ^ nitro_fast(state, item, &mut marks) ^ translated(state, item),
+            marks,
+        )
     }
     #[cfg(not(feature = "plugins"))]
     {
         let _ = (state, item);
         (0, crate::markdown::Decor::default())
     }
+}
+
+/// DiscFast+'s translator: a translation under a message changes its
+/// height, so its row's key changes with it.
+#[cfg(feature = "plugins")]
+fn translated(state: &AppState, item: &str) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let Some(translation) = state.translations.get(item) else {
+        return 0;
+    };
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    translation.hash(&mut hasher);
+    hasher.finish() | 1
 }
 
 /// NitroFAST's receiving side: a message that is only an emoji's or a

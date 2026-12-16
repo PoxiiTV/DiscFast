@@ -576,11 +576,49 @@ impl Application {
         let Some(at) = images.iter().position(|index| *index == viewer.index) else {
             return vec![];
         };
-        let next = images[(at as isize + step).rem_euclid(images.len() as isize) as usize];
+        // DiscFast+: past a message's first or last picture, the gallery
+        // goes on with the channel's next message that has pictures, its
+        // first (or, going back, its last); at the channel's ends it wraps
+        // within the message, as before.
+        let beyond = at as isize + step;
+        if (beyond < 0 || beyond >= images.len() as isize)
+            && let Some((item, index)) = self.neighbour_picture(&viewer.item.clone(), step)
+        {
+            return self.view_image(item, index);
+        }
+        let next = images[beyond.rem_euclid(images.len() as isize) as usize];
         if let Some(viewer) = &mut self.state.viewer {
             viewer.index = next;
         }
         self.load_image()
+    }
+
+    /// The picture after (`step` > 0) or before `item`'s in the open
+    /// channel's messages: the first picture of the next message with one,
+    /// or the last of the one before.
+    fn neighbour_picture(&self, item: &str, step: isize) -> Option<(String, usize)> {
+        let messages = &self.state.messages;
+        let at = messages.iter().position(|message| message.item == item)?;
+        let pictures = |message: &ChatMessage| -> Vec<usize> {
+            message
+                .attachments
+                .iter()
+                .enumerate()
+                .filter(|(_, attachment)| attachment.image)
+                .map(|(index, _)| index)
+                .collect()
+        };
+        let found = if step > 0 {
+            messages[at + 1..]
+                .iter()
+                .find_map(|message| pictures(message).first().map(|index| (message, *index)))
+        } else {
+            messages[..at]
+                .iter()
+                .rev()
+                .find_map(|message| pictures(message).last().map(|index| (message, *index)))
+        };
+        found.map(|(message, index)| (message.item.clone(), index))
     }
 
     pub(super) fn earlier(&mut self) -> Vec<Effect> {

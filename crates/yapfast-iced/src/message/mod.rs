@@ -307,6 +307,10 @@ pub fn message_content<'a>(
         // Streamer mode's Messages switch covers what's said.
         content = content.push(ctx.cover(crate::privacy::Detail::Messages, body));
     }
+    // DiscFast+'s translation, under the words.
+    if !editing && let Some(translation) = crate::translate::under(ctx, &message.item) {
+        content = content.push(translation);
+    }
     // A message a plugin sent says which, whatever the plugin draws.
     #[cfg(feature = "plugins")]
     if let Some(name) = ctx.state.plugin_sent_by.get(&message.item) {

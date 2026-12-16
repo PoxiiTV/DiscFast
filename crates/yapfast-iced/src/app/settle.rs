@@ -90,6 +90,7 @@ impl App {
             privacy: crate::privacy::shown(self),
             toast: self.privacy.toast.as_ref(),
             lock: &self.lock,
+            translator: &self.translator,
         }
     }
 

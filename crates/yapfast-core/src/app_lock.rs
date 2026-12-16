@@ -71,11 +71,15 @@ pub fn wait_after(fails: u32) -> u64 {
     }
 }
 
+/// Its name beside the logins.
+#[cfg(feature = "discord")]
+const STORED: &str = "discfast-app-lock";
+
 /// The lock as kept, if a PIN is set. A store that can't be read counts as
 /// none.
 #[cfg(feature = "discord")]
 pub fn load() -> Option<Kept> {
-    let kept = yapfast_discord::token::app_lock().ok().flatten()?;
+    let kept = yapfast_discord::token::discfast_secret(STORED).ok().flatten()?;
     serde_json::from_str(&kept).ok()
 }
 
@@ -83,7 +87,7 @@ pub fn load() -> Option<Kept> {
 #[cfg(feature = "discord")]
 pub fn save(kept: Option<&Kept>) -> bool {
     let text = kept.and_then(|kept| serde_json::to_string(kept).ok());
-    yapfast_discord::token::set_app_lock(text.as_deref()).is_ok()
+    yapfast_discord::token::set_discfast_secret(STORED, text.as_deref()).is_ok()
 }
 
 fn stretch(salt: &str, pin: &str) -> String {

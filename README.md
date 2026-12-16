@@ -62,6 +62,8 @@ Todas las versiones y sus novedades, en **[Releases](../../releases)**.
 | 🇪🇸 **En castellano** | Toda la interfaz, las fechas, la bandeja del sistema, las notificaciones y el instalador |
 | 💎 **NitroFAST** | Usa emojis y stickers de cualquier servidor **sin Nitro**: se envían como enlace a su imagen. Y los que te mandan así se ven como emojis y stickers de verdad. Activado de serie, en **Ajustes → DiscFast+** |
 | 🔔 **Sonidos de Discord** | Los sonidos de DiscFast por defecto, o los **originales de Discord** con un botón en **Ajustes → Sonidos** (se descargan de Discord en tu PC) |
+| 🌐 **Traductor** | Traduce cualquier mensaje con un clic, y lo que escribes antes de enviarlo. Google gratis, o DeepL con tu clave |
+| ✨ **DiscFast+** | Partir mensajes largos, galería de imágenes del canal con Google Lens, visor de permisos, modo fantasma y marcar todo como leído |
 | 🔒 **Bloqueo con PIN** | Si quieres, DiscFast pide un PIN al abrirse y cada vez que lo sacas de la bandeja. El PIN se guarda cifrado junto a tu sesión, y mientras está bloqueado las notificaciones no enseñan nada. En **Ajustes → DiscFast+** |
 | 🎨 **Temas e iconos** | Hoguera por defecto y 20 temas más (Catppuccin, Dracula, Nord, Gruvbox…). El icono de la app toma el color de cada tema |
 | 🎙️ **Voz y vídeo** | Llamadas, cámara y compartir pantalla hasta 1440p 60 fps, con supresión de ruido y codificación por la gráfica |
@@ -122,6 +124,9 @@ about **30 MB of RAM** against ~700 MB for the official app, and a Spanish inter
 
 - **NitroFAST** built in: use any server's emoji and stickers without Nitro (sent as a
   link to their picture), and see such links as real emoji and stickers.
+- **DiscFast+**: a message translator (Google, or DeepL with your key), long messages split
+  automatically, a channel-wide image gallery with Google Lens, a permissions viewer, ghost
+  typing and mark everything as read.
 - **PIN lock**: optionally asks for a PIN when it opens and each time it comes back
   from the tray (the PIN is only stored hashed).
 - **Discord's original sounds** with one button, downloaded from Discord on your PC.

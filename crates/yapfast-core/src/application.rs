@@ -812,6 +812,12 @@ pub struct AppState {
     /// NitroFAST: emoji and stickers this account can't use go out as links
     /// to their pictures, and such links received show as what they are.
     pub nitro_fast: bool,
+    /// DiscFast+: a Discord message longer than Discord takes goes as
+    /// several (`crate::split`).
+    pub split_long: bool,
+    /// DiscFast+'s translator: the messages translated, by item, as the
+    /// window asked for them (`crate::translation`).
+    pub translations: HashMap<String, crate::translation::Translation>,
     /// Nameplates aren't fetched or shown, in member lists or on the
     /// account's card.
     pub hide_nameplates: bool,
@@ -3090,6 +3096,8 @@ pub enum Action {
     StripTracking(bool),
     /// Turns NitroFAST on or off; see [`AppState::nitro_fast`].
     NitroFast(bool),
+    /// DiscFast+: splits long messages or not; see [`AppState::split_long`].
+    SplitLong(bool),
     /// Turns nameplates off, or on again.
     HideNameplates(bool),
     /// Leave out messages from people this account blocked, rather than
@@ -3478,6 +3486,9 @@ pub struct Application {
     pending_call: bool,
     /// What [`Action::MessageFromProfile`] sends once its DM opens.
     pending_message: Option<PendingMessage>,
+    /// DiscFast+: a long message's parts still to go, one each time Discord
+    /// takes the one before (`crate::split`).
+    split: Option<compose::Split>,
     /// The composer text of the message being sent, which `Event::SendResult` clears
     /// once sent; the backend has it with its mentions in the network's form.
     sent_draft: Option<SentDraft>,
@@ -5678,6 +5689,10 @@ impl Application {
                 self.state.strip_tracking = strip;
                 vec![]
             }
+            Action::SplitLong(on) => {
+                self.state.split_long = on;
+                vec![]
+            }
             Action::NitroFast(on) => {
                 self.state.nitro_fast = on;
                 self.state.stickers.nitro_fast = on;
@@ -6641,6 +6656,36 @@ impl Application {
                 let sent = self.sent_draft.take().unwrap_or(SentDraft::Visible(body));
                 let files = std::mem::take(&mut self.sent_files);
                 let reply = self.sent_reply.take();
+                // DiscFast+: a long message's next part, once this one went;
+                // one that failed leaves the whole text in the composer.
+                let next = match (&result, self.split.as_mut()) {
+                    (Ok(()), Some(split)) if split.room == room => split.rest.pop_front(),
+                    _ => None,
+                };
+                if result.is_err()
+                    && let Some(split) = self.split.take()
+                    && split.room == room
+                {
+                    self.state.drafts.insert(room.clone(), split.original);
+                }
+                if self.split.as_ref().is_some_and(|split| split.rest.is_empty()) {
+                    self.split = None;
+                }
+                if let Some(next) = next {
+                    self.slowmode_starts(&room);
+                    if matches!(sent, SentDraft::Visible(ref text) if self.state.drafts.get(&room) == Some(text))
+                    {
+                        self.state.drafts.remove(&room);
+                    }
+                    if matches!(self.state.compose.get(&room), Some(Compose::Reply { item, .. }) if Some(item) == reply.as_ref())
+                    {
+                        self.state.compose.remove(&room);
+                    }
+                    if let Some(staged) = self.state.staged.get_mut(&room) {
+                        staged.retain(|file| !files.contains(&file.path));
+                    }
+                    return self.send_text_in(room, next);
+                }
                 match result {
                     Ok(()) => {
                         self.slowmode_starts(&room);

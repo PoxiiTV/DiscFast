@@ -333,6 +333,8 @@ pub enum Drop {
     ProfileServer,
     /// A keybind's action, by its row.
     Keybind(usize),
+    /// DiscFast+: the language the draft is translated into.
+    TranslateTo,
 }
 
 /// Settings while open.

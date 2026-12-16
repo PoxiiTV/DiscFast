@@ -342,6 +342,8 @@ mod plugins_r20;
 mod plugins_r21;
 #[cfg(all(feature = "plugins", feature = "discord"))]
 mod plugins_sounds;
+#[cfg(feature = "discord")]
+mod discfast_plus;
 mod polls;
 #[cfg(feature = "discord")]
 mod profile_editor;

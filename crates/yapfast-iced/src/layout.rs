@@ -378,6 +378,12 @@ pub struct Prefs {
     pub strip_tracking: Option<bool>,
     /// NitroFAST, on unless turned off.
     pub nitro_fast: Option<bool>,
+    /// DiscFast+'s translator, on unless turned off, and the language the
+    /// draft is translated into (`translate`).
+    pub translator: Option<bool>,
+    /// DiscFast+: long messages go as several, on unless turned off.
+    pub split_long: Option<bool>,
+    pub translate_to: Option<String>,
     /// The PIN lock's sealed PIN (`app_lock`), while one is set.
     pub app_pin: Option<String>,
     pub share_typing: Option<bool>,
@@ -976,6 +982,7 @@ impl Layout {
             Action::SetCosmetics(self.prefs.cosmetics()),
             Action::StripTracking(self.prefs.strip_tracking.unwrap_or(true)),
             Action::NitroFast(self.prefs.nitro_fast.unwrap_or(true)),
+            Action::SplitLong(self.prefs.split_long.unwrap_or(true)),
             Action::HideNameplates(!self.prefs.nameplates.unwrap_or(true)),
         ]
     }

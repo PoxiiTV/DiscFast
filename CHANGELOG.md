@@ -3,7 +3,14 @@
 ## v0.5.8
 
 ### 🇪🇸 Español
-- **Nueva sección DiscFast+** en Ajustes: NitroFAST, los extras y el bloqueo con PIN, todo junto.
+- **Nueva sección DiscFast+** en Ajustes: NitroFAST, el traductor, los extras y el bloqueo con PIN, todo junto.
+- **Traductor de mensajes**:
+  - «Traducir» en el clic derecho de cada mensaje (y en su menú ⋯); la traducción sale debajo, con «Ver original».
+  - Botón 🌐 en el cuadro de escribir para traducir lo que escribes al idioma que elijas antes de enviarlo.
+  - Usa el traductor de Google (o MyMemory si Google no responde), o DeepL si pones tu clave, que se guarda junto a tu sesión.
+- **Partir mensajes largos**: si te pasas del límite de Discord, se envía en varios mensajes (hasta 5), cortados entre párrafos o frases y uno detrás de otro.
+- **Galería de imágenes**: con ← → el visor pasa por todas las imágenes del canal, no solo las del mismo mensaje, y tiene botón para **buscar la imagen con Google Lens**.
+- **Visor de permisos**: clic derecho sobre alguien en un servidor → «Ver permisos», y ves qué puede hacer en ese canal.
 - **Modo fantasma**: escribe sin que los demás vean «está escribiendo…».
 - **Botón para marcar todo como leído** bajo la lista de servidores; aparece solo cuando hay algo sin leer.
 - **El bloqueo con PIN, más seguro**:
@@ -12,7 +19,14 @@
   - Los fallos se recuerdan aunque cierres DiscFast, y la espera crece: 30 segundos, luego 5 minutos y luego media hora, con cuenta atrás.
 
 ### 🇬🇧 English
-- **New DiscFast+ section** in Settings: NitroFAST, the extras and the PIN lock, all together.
+- **New DiscFast+ section** in Settings: NitroFAST, the translator, the extras and the PIN lock, all together.
+- **Message translator**:
+  - "Translate" in each message's right-click menu (and its ⋯ menu); the translation shows underneath, with "Show original".
+  - A 🌐 button in the message box translates what you write into the language you choose, before you send it.
+  - It uses Google's translator (or MyMemory if Google won't answer), or DeepL with your key, kept with your session.
+- **Split long messages**: past Discord's limit, it goes as several messages (up to 5), cut between paragraphs or sentences, one after another.
+- **Image gallery**: ← → in the viewer goes through every picture in the channel, not just the message's, and a button **searches the picture with Google Lens**.
+- **Permissions viewer**: right-click someone in a server → "View permissions" to see what they can do in that channel.
 - **Ghost mode**: type without others seeing "typing...".
 - **Mark everything as read button** under the server list; it shows only while something is unread.
 - **A safer PIN lock**:

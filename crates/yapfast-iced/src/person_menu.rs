@@ -177,6 +177,14 @@ pub fn open_person_menu(
     if rows.is_empty() {
         return Task::none();
     }
+    // DiscFast+: what they may do here, for a member of a server.
+    if crate::permissions::held(app, user).is_some() {
+        rows.push(MenuRow {
+            icon: Some(Icon::Shield),
+            separated: true,
+            ..MenuRow::plain(MenuAct::Permissions, "View permissions")
+        });
+    }
     app.win.menu = Some(Menu {
         place: Some(user.to_owned()),
         location,

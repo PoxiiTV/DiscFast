@@ -427,6 +427,59 @@ impl Application {
         until.is_some_and(|until| until > crate::clock::now_ms())
     }
 
+    /// DiscFast+'s permissions viewer: what `user` may do where `place` is,
+    /// as Discord works it out from their roles and the channel's
+    /// overwrites, each permission's name and whether they hold it; none
+    /// outside a Discord server.
+    #[cfg(feature = "discord")]
+    pub fn member_permissions(&self, place: &str, user: &str) -> Option<Vec<(&'static str, bool)>> {
+        use yapfast_discord::ready::permission::*;
+        const NAMES: [(u64, &str); 30] = [
+            (ADMINISTRATOR, "Administrator"),
+            (VIEW_CHANNEL, "View channel"),
+            (SEND_MESSAGES, "Send messages"),
+            (SEND_MESSAGES_IN_THREADS, "Send messages in threads"),
+            (CREATE_PUBLIC_THREADS, "Create public threads"),
+            (CREATE_PRIVATE_THREADS, "Create private threads"),
+            (ATTACH_FILES, "Attach files"),
+            (ADD_REACTIONS, "Add reactions"),
+            (USE_EXTERNAL_EMOJIS, "Use external emoji"),
+            (USE_EXTERNAL_STICKERS, "Use external stickers"),
+            (MENTION_EVERYONE, "Mention @everyone"),
+            (READ_MESSAGE_HISTORY, "Read message history"),
+            (SEND_VOICE_MESSAGES, "Send voice messages"),
+            (SEND_POLLS, "Create polls"),
+            (MANAGE_MESSAGES, "Manage messages"),
+            (PIN_MESSAGES, "Pin messages"),
+            (MANAGE_THREADS, "Manage threads"),
+            (CONNECT, "Connect to voice"),
+            (SPEAK, "Speak"),
+            (MUTE_MEMBERS, "Mute members"),
+            (DEAFEN_MEMBERS, "Deafen members"),
+            (MOVE_MEMBERS, "Move members"),
+            (USE_SOUNDBOARD, "Use soundboard"),
+            (CREATE_INSTANT_INVITE, "Create invites"),
+            (MANAGE_CHANNELS, "Manage channels"),
+            (MANAGE_ROLES, "Manage roles"),
+            (KICK_MEMBERS, "Kick members"),
+            (BAN_MEMBERS, "Ban members"),
+            (MODERATE_MEMBERS, "Time out members"),
+            (MANAGE_GUILD, "Manage server"),
+        ];
+        let (server, id, _) = self.discord_place(place)?;
+        let roles = self.member_roles(place, user);
+        let held = match id.and_then(|id| server.server.channel(id)) {
+            Some(channel) => server.channel_permissions(channel, user, &roles),
+            None => server.server_permissions(user, &roles),
+        };
+        Some(
+            NAMES
+                .iter()
+                .map(|(bit, name)| (*name, held & bit == *bit))
+                .collect(),
+        )
+    }
+
     /// Whether a member is an administrator, or the owner, whom Discord
     /// doesn't let anyone time out.
     #[cfg(feature = "discord")]

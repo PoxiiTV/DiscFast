@@ -550,3 +550,57 @@ fn voice_recording_starts_tracks_progress_cancels_and_sends() {
     assert!(cancels(&app.apply(Event::DiscordUnlinked)));
     assert!(app.state.voice_recording.is_none());
 }
+
+/// DiscFast+: past a message's last picture the viewer goes on to the next
+/// message with pictures, and back past its first to the one before.
+#[test]
+fn the_viewer_steps_through_the_channels_pictures() {
+    let mut app = connected();
+    let picture = |name: &str| chat::Attachment {
+        name: name.into(),
+        size: None,
+        image: true,
+        dimensions: None,
+        preview: None,
+        preview_failed: false,
+        placement: chat::Placement::Message,
+        from_embed: false,
+        gif: None,
+        spoiler: false,
+        video: false,
+        audio: false,
+        url: None,
+        description: None,
+    };
+    let message = |item: &str, attachments| ChatMessage {
+        id: item.into(),
+        item: item.into(),
+        attachments,
+        ..Default::default()
+    };
+    app.apply(Event::Timeline {
+        room: "dm".into(),
+        messages: timeline(vec![
+            message("e:1", vec![picture("a.png"), picture("b.png")]),
+            message("e:2", vec![]),
+            message("e:3", vec![picture("c.png")]),
+        ]),
+    });
+    let shown = |app: &Application| {
+        app.state
+            .viewer
+            .as_ref()
+            .map(|viewer| (viewer.item.clone(), viewer.index))
+    };
+    app.dispatch(Action::ViewImage {
+        item: "e:1".into(),
+        index: 1,
+    });
+    app.dispatch(Action::StepImage(1));
+    assert_eq!(shown(&app), Some(("e:3".into(), 0)), "the next message's");
+    app.dispatch(Action::StepImage(-1));
+    assert_eq!(shown(&app), Some(("e:1".into(), 1)), "back to the last before");
+    app.dispatch(Action::StepImage(1));
+    app.dispatch(Action::StepImage(1));
+    assert_eq!(shown(&app), Some(("e:3".into(), 0)), "the channel's end wraps in place");
+}

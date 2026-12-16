@@ -917,6 +917,9 @@ impl App {
         if let Some(dialog) = crate::accounts::view(&self.accounts, self.ctx()) {
             layers = layers.push(self.popup(L(Layer::ManageAccounts), dialog));
         }
+        if let Some(shown) = &self.permissions {
+            layers = layers.push(crate::permissions::view(shown, self.ctx()));
+        }
         if let Some(prompt) = crate::mfa::view(&self.mfa, self.ctx()) {
             layers = layers.push(self.popup(L(Layer::Mfa), prompt));
         }

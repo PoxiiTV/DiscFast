@@ -292,6 +292,27 @@ impl Viewed {
     }
 }
 
+/// Google Lens' search for the picture at `url`.
+fn lens(url: &str) -> String {
+    let mut query = String::with_capacity(url.len() * 3);
+    for byte in url.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+            query.push(byte as char);
+        } else {
+            query.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    format!("https://lens.google.com/uploadbyurl?url={query}")
+}
+
+#[test]
+fn lens_searches_the_pictures_address() {
+    assert_eq!(
+        lens("https://cdn.discordapp.com/a b.png?ex=1&is=2"),
+        "https://lens.google.com/uploadbyurl?url=https%3A%2F%2Fcdn.discordapp.com%2Fa%20b.png%3Fex%3D1%26is%3D2"
+    );
+}
+
 /// Asks where to save a message's attachment, suggesting its own name.
 pub fn save(item: String, index: usize, state: &AppState) -> Task<Message> {
     if state.preview {
@@ -407,6 +428,21 @@ impl<'a> View<'a> {
                         32.0,
                         "Save",
                         Message::Image(Event::Save(viewer.item.clone(), viewer.index)),
+                    )
+                    .below()
+                    .into(),
+            );
+        }
+        // DiscFast+: where else the picture is on the web, by Google Lens.
+        if let Some(url) = attachment.url.as_deref().filter(|_| !state.preview) {
+            buttons.push(
+                self.cx
+                    .look
+                    .face_button(
+                        self.cx.look.glyph(Icon::Search, 20, Color::WHITE),
+                        32.0,
+                        "Search with Google Lens",
+                        Message::Link(lens(url), iced::Point::ORIGIN),
                     )
                     .below()
                     .into(),

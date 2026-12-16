@@ -33,6 +33,8 @@ mod active_now;
 mod animated;
 mod app;
 mod app_lock;
+mod translate;
+mod permissions;
 mod arrange;
 mod away;
 mod banners;

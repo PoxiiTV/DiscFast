@@ -79,6 +79,16 @@ where
         }
     }
 
+    /// DiscFast: a [`Text`] shown as written, never through the interface's
+    /// translation, for people's own words.
+    pub fn raw(fragment: impl text::IntoFragment<'a>) -> Self {
+        Text {
+            fragment: fragment.into_fragment(),
+            format: Format::default(),
+            class: Theme::default(),
+        }
+    }
+
     /// Sets the size of the [`Text`].
     pub fn size(mut self, size: impl Into<Pixels>) -> Self {
         self.format.size = Some(size.into());
