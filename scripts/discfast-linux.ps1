@@ -13,8 +13,9 @@ if ($Mode -eq 'start') {
 }
 $run = $null
 for ($i = 0; $i -lt 30 -and -not $run; $i++) {
-    $run = gh run list --repo $Repo --workflow linux.yml --limit 20 --json databaseId,displayTitle,createdAt |
-        ConvertFrom-Json | Where-Object displayTitle -eq $title |
+    # Entre parentesis: PowerShell 5.1 pasa la lista entera como un solo objeto.
+    $runs = (gh run list --repo $Repo --workflow linux.yml --limit 20 --json databaseId,displayTitle,createdAt | ConvertFrom-Json)
+    $run = $runs | Where-Object { $_.displayTitle -eq $title } |
         Sort-Object createdAt -Descending | Select-Object -First 1
     if (-not $run) { Start-Sleep -Seconds 10 }
 }
