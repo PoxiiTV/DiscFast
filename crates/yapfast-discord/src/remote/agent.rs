@@ -29,8 +29,8 @@ use tokio::{
 use tokio_tungstenite::tungstenite::Message as Frame;
 
 use super::{
-    AGENT_PAIRING, AGENT_TOKEN, Entry, Gathering, Paired, Reply, Request, Session, Status, answer,
-    new_digits, now_ms, pairing_code,
+    AGENT_PAIRING, AGENT_TOKEN, Entry, Gathering, Paired, Recent, Reply, Request, Session, Status,
+    answer, new_digits, now_ms, pairing_code,
 };
 
 const API: &str = "https://discord.com/api/v10";
@@ -482,6 +482,70 @@ fn handle(agent: &Shared, request: Request) {
             let entries = history(&mut shared, &session).clone();
             send(&shared, Reply::History { session, entries });
         }
+        Request::Browse { path } => {
+            let shared = lock(agent);
+            if !allowed(&shared.config, &path) {
+                send(
+                    &shared,
+                    Reply::Problem {
+                        text: "That folder isn't allowed.".into(),
+                    },
+                );
+                return;
+            }
+            let folders = subfolders(Path::new(&path));
+            send(&shared, Reply::Folder { path, folders });
+        }
+        Request::Recent => {
+            let shared = lock(agent);
+            let sessions = recent_sessions(&shared.config);
+            send(&shared, Reply::Recent { sessions });
+        }
+        Request::Adopt {
+            claude,
+            folder,
+            name,
+        } => {
+            let mut shared = lock(agent);
+            if !allowed(&shared.config, &folder) {
+                send(
+                    &shared,
+                    Reply::Problem {
+                        text: "That folder isn't allowed.".into(),
+                    },
+                );
+                return;
+            }
+            if let Some(found) = shared
+                .sessions
+                .iter()
+                .find(|found| found.claude.as_deref() == Some(claude.as_str()))
+            {
+                let session = found.clone();
+                send(&shared, Reply::Session { session });
+                return;
+            }
+            let session = Session {
+                id: format!("{:08x}", rand::random::<u32>()),
+                name: if name.trim().is_empty() {
+                    Path::new(&folder).file_name().map_or_else(
+                        || folder.clone(),
+                        |name| name.to_string_lossy().into_owned(),
+                    )
+                } else {
+                    name
+                },
+                folder,
+                mode: super::Mode::Edit,
+                status: Status::Idle,
+                updated: now_ms(),
+                denied: Vec::new(),
+                claude: Some(claude),
+            };
+            shared.sessions.push(session.clone());
+            save_sessions(&shared);
+            send(&shared, Reply::Session { session });
+        }
         Request::Forget { session } => {
             let mut shared = lock(agent);
             if let Some(mut child) = shared.running.remove(&session) {
@@ -494,6 +558,99 @@ fn handle(agent: &Shared, request: Request) {
             send(&shared, Reply::Gone { session });
         }
     }
+}
+
+/// The computer's own Claude Code sessions, newest first, in allowed
+/// folders: Claude Code keeps each as `~/.claude/projects/*/<id>.jsonl`,
+/// whose first instruction names its folder. Only the newest few files are
+/// read, and each only as far as its first instruction.
+fn recent_sessions(config: &Config) -> Vec<Recent> {
+    const LOOKED_AT: usize = 40;
+    const LISTED: usize = 15;
+    let Some(home) = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")) else {
+        return Vec::new();
+    };
+    let projects = PathBuf::from(home).join(".claude").join("projects");
+    let mut files: Vec<(std::time::SystemTime, PathBuf)> = std::fs::read_dir(&projects)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|project| std::fs::read_dir(project.path()).ok())
+        .flatten()
+        .flatten()
+        .filter(|file| file.path().extension().is_some_and(|ext| ext == "jsonl"))
+        .filter_map(|file| Some((file.metadata().ok()?.modified().ok()?, file.path())))
+        .collect();
+    files.sort_by(|a, b| b.0.cmp(&a.0));
+    files
+        .into_iter()
+        .take(LOOKED_AT)
+        .filter_map(|(modified, path)| {
+            let (folder, first) = first_instruction(&path)?;
+            allowed(config, &folder).then(|| Recent {
+                claude: path
+                    .file_stem()
+                    .map(|stem| stem.to_string_lossy().into_owned())
+                    .unwrap_or_default(),
+                folder,
+                first,
+                updated: modified
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |since| since.as_millis() as u64),
+            })
+        })
+        .take(LISTED)
+        .collect()
+}
+
+/// A session file's folder and first instruction, read no further than
+/// needed, and at most two thousand lines in.
+fn first_instruction(path: &Path) -> Option<(String, String)> {
+    use std::io::BufRead;
+    let file = std::io::BufReader::new(std::fs::File::open(path).ok()?);
+    for line in file.lines().take(2_000) {
+        let line = line.ok()?;
+        if !line.contains("\"type\":\"user\"") {
+            continue;
+        }
+        let Ok(event) = serde_json::from_str::<Value>(&line) else {
+            continue;
+        };
+        let Some(text) = event["message"]["content"].as_str() else {
+            continue;
+        };
+        // What Claude Code writes itself (commands, caveats) isn't asked.
+        if text.trim_start().starts_with('<') {
+            continue;
+        }
+        let folder = event["cwd"].as_str()?.to_owned();
+        let first: String = text
+            .lines()
+            .next()
+            .unwrap_or_default()
+            .chars()
+            .take(120)
+            .collect();
+        return Some((folder, first));
+    }
+    None
+}
+
+/// The folders inside `path`, by name, without hidden or system ones, sorted
+/// and at most five hundred.
+fn subfolders(path: &Path) -> Vec<String> {
+    let mut folders: Vec<String> = std::fs::read_dir(path)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .filter(|name| !name.starts_with('.') && !name.starts_with('$'))
+        .filter(|name| !matches!(name.as_str(), "System Volume Information" | "node_modules"))
+        .collect();
+    folders.sort_by_key(|name| name.to_lowercase());
+    folders.truncate(500);
+    folders
 }
 
 /// Whether `folder` is one the person allowed, or inside one.
@@ -989,6 +1146,33 @@ mod tests {
             assert_eq!(ended.map(|end| end.0), Some(Status::Idle));
             assert!(texts.iter().any(|entry| matches!(entry, Entry::Text { text } if text.to_lowercase().contains("hola"))));
         });
+    }
+
+    #[test]
+    fn a_folders_subfolders_are_listed_without_hidden_ones() {
+        let root = std::env::temp_dir().join(format!("discfast-browse-{}", std::process::id()));
+        for name in ["b", "A", ".git", "$RECYCLE.BIN", "node_modules"] {
+            std::fs::create_dir_all(root.join(name)).unwrap();
+        }
+        std::fs::write(root.join("file.txt"), "").unwrap();
+        assert_eq!(subfolders(&root), ["A", "b"]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// This computer's own sessions, read as the agent reads them:
+    /// `cargo test -p yapfast-discord own_sessions -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "reads this computer's Claude Code sessions"]
+    fn own_sessions() {
+        let config = Config {
+            computer: String::new(),
+            folders: vec!["F:\\".into(), "C:\\".into()],
+        };
+        let found = recent_sessions(&config);
+        for recent in &found {
+            println!("{} | {} | {}", recent.claude, recent.folder, recent.first);
+        }
+        assert!(!found.is_empty());
     }
 
     #[test]

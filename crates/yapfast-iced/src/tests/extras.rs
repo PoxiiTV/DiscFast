@@ -74,6 +74,7 @@ pub(super) fn fill_remote(app: &mut crate::app::App) {
         name: name.into(),
         folder: format!("F:\\Proyectos\\{name}"),
         mode: Mode::Edit,
+        claude: Some(format!("{id}-claude")),
         status,
         ..Session::default()
     };
@@ -83,6 +84,26 @@ pub(super) fn fill_remote(app: &mut crate::app::App) {
         remote.computer = "PC de casa".into();
         remote.heard = Some(yapfast_core::yapfast_discord::remote::now_ms());
         remote.folders = vec!["F:\\Proyectos".into()];
+        remote.browsed = Some((
+            "F:\\Proyectos".into(),
+            ["cdtaller", "DiscFast", "PoxiTerminal", "web-poxi"]
+                .map(String::from)
+                .to_vec(),
+        ));
+        remote.recent = vec![
+            yapfast_core::yapfast_discord::remote::Recent {
+                claude: "74de381b".into(),
+                folder: "F:\\Proyectos\\DiscFast".into(),
+                first: "Añade la radio y Spotify al reproductor".into(),
+                updated: 0,
+            },
+            yapfast_core::yapfast_discord::remote::Recent {
+                claude: "99be648d".into(),
+                folder: "F:\\Proyectos\\web-poxi".into(),
+                first: "Revisa por qué tarda en cargar la portada".into(),
+                updated: 0,
+            },
+        ];
         remote.sessions = vec![
             session("s1", "DiscFast", Status::Working),
             session("s2", "PoxiTerminal", Status::Blocked),

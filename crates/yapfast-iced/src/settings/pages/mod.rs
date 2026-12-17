@@ -110,6 +110,7 @@ pub enum Pref {
     FriendAlerts(bool),
     ActivityButton(bool),
     Platforms(bool),
+    MiniPlayer(bool),
     NitroFast(bool),
     Notifications(bool),
     NotificationText(bool),
@@ -411,6 +412,13 @@ impl Settings {
             Pref::Platforms(on) => {
                 prefs.platforms = Some(on);
                 cx.keep("platforms", on);
+            }
+            Pref::MiniPlayer(on) => {
+                prefs.mini_player = Some(on);
+                cx.keep("mini_player", on);
+                if !on {
+                    cx.dispatch(Action::Music(yapfast_core::music::MusicCommand::Stop));
+                }
             }
             Pref::SplitLong(on) => {
                 prefs.split_long = Some(on);

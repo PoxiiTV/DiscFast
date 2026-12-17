@@ -231,10 +231,7 @@ fn capturas() {
         &mut app,
         crate::translate::Event::Translated(
             item,
-            Ok((
-                "¿Hay alguien por aquí esta noche?".into(),
-                "en".into(),
-            )),
+            Ok(("¿Hay alguien por aquí esta noche?".into(), "en".into())),
         ),
     );
     save(&app, "traduccion.png");
@@ -274,7 +271,64 @@ fn capturas() {
     remote(&mut app, crate::remote_panel::Event::Unlock);
     remote(&mut app, crate::remote_panel::Event::Select("s1".into()));
     save(&app, "remoto.png");
+    remote(&mut app, crate::remote_panel::Event::Creating);
+    remote(
+        &mut app,
+        crate::remote_panel::Event::Browse("F:\\Proyectos".into()),
+    );
+    save(&app, "remoto-nueva.png");
+    remote(&mut app, crate::remote_panel::Event::Taking);
+    save(&app, "remoto-retomar.png");
     remote(&mut app, crate::remote_panel::Event::Close);
+    // The mini player above the card: folded, the radio, then Spotify.
+    super::change(&mut app, |state| {
+        use yapfast_core::yapfast_discord::radio::Station;
+        state.discord_linked = true;
+        let station = |id: &str, name: &str, tags: &str| Station {
+            id: id.into(),
+            name: name.into(),
+            tags: tags.into(),
+            ..Station::default()
+        };
+        state.music.stations = vec![
+            station("1", "Cadena 100", "pop, hits"),
+            station("2", "LOS40 Classic", "80s, 90s, clásicos"),
+            station("3", "Cadena SER", "noticias, deportes"),
+            station("4", "Rock FM", "rock"),
+            station("5", "Cadena Dial", "música en español"),
+            station("6", "Radio Marca", "deportes"),
+            station("7", "Kiss FM", "pop, baladas"),
+        ];
+        state.music.radio = yapfast_core::music::RadioNow {
+            station: Some(state.music.stations[0].clone()),
+            title: "Aitana - Los Ángeles".into(),
+            ..Default::default()
+        };
+        state.music.spotify = Some(serde_json::json!({
+            "playing": true,
+            "track": "Despechá",
+            "artists": ["ROSALÍA"],
+            "duration_ms": 157_000,
+            "position_ms": 61_000,
+            "repeat": "context",
+            "volume": 65,
+            "device": "iPhone de Poxi",
+        }));
+    });
+    app.layout.prefs.radio_stars = vec!["2".into()];
+    let player = |app: &mut App, event| {
+        let _ = app.update(Message::Player(event));
+    };
+    save(&app, "reproductor.png");
+    player(&mut app, crate::mini_player::Event::Fold);
+    save(&app, "reproductor-radio.png");
+    super::change(&mut app, |state| state.music.radio = Default::default());
+    player(
+        &mut app,
+        crate::mini_player::Event::Tab(crate::mini_player::Tab::Spotify),
+    );
+    save(&app, "reproductor-spotify.png");
+    player(&mut app, crate::mini_player::Event::Fold);
     open(&mut app, Section::DiscFastPlus);
     save(&app, "discfast-plus.png");
 }

@@ -87,6 +87,11 @@ impl<'a> Page<'a> {
                     Pref::ActivityButton,
                 ))
                 .push(self.flip(
+                    Key::MiniPlayer,
+                    prefs.mini_player.unwrap_or(true),
+                    Pref::MiniPlayer,
+                ))
+                .push(self.flip(
                     Key::Platforms,
                     prefs.platforms.unwrap_or(false),
                     Pref::Platforms,

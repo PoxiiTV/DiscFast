@@ -92,6 +92,7 @@ impl App {
             lock: &self.lock,
             translator: &self.translator,
             remote_ui: &self.remote_ui,
+            player_ui: &self.player_ui,
         }
     }
 

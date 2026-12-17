@@ -47,6 +47,8 @@ pub enum Message {
     Translate(crate::translate::Event),
     /// DiscFast's remote control (`remote_panel`).
     Remote(crate::remote_panel::Event),
+    /// The mini player (`mini_player`).
+    Player(crate::mini_player::Event),
     /// DiscFast+'s permissions viewer closed (`permissions`).
     ClosePermissions,
     /// Manage Accounts (`accounts.rs`).

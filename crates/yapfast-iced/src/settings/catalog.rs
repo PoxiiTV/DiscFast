@@ -329,6 +329,9 @@ catalog! {
         "A notification when a friend comes online or starts playing a game.", "", "online notify";
     ActivityButton in Extras: "Game button",
         "A button by your mic that hides or shows the game you play, with one click.", "", "activity";
+    MiniPlayer in Extras: "Radio and Spotify",
+        "A small player above your card: Spain's radio stations and controls for your Spotify.",
+        "Controlling Spotify needs it linked in Connections and Premium.", "music radio spotify player";
     Platforms in Extras: "Show devices",
         "Marks by members' names saying whether they're on a computer, phone or the web.",
         "", "platform indicators mobile desktop web";

@@ -69,6 +69,8 @@ mod matrix_voice;
 pub mod mention;
 pub mod nitro_fast;
 #[cfg(feature = "discord")]
+pub mod music;
+#[cfg(feature = "discord")]
 pub mod remote;
 pub mod translation;
 pub mod meter;

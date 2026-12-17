@@ -45,6 +45,9 @@ impl App {
         if let Some(dock) = crate::call::dock::view(self.ctx()) {
             foot = foot.push(dock);
         }
+        if let Some(player) = crate::mini_player::view(self.ctx()) {
+            foot = foot.push(player);
+        }
         // What plugins keep over the account, in or out of a call.
         #[cfg(feature = "plugins")]
         if self.client.state().plugin_slots.is_some() {
@@ -103,7 +106,8 @@ impl App {
                     yapfast_core::themes::package::art::ArtSurface::Account,
                 )
                 .is_some();
-        let has_dock = crate::call::dock::view(self.ctx()).is_some();
+        let has_dock =
+            crate::call::dock::view(self.ctx()).is_some() || crate::mini_player::shown(self.ctx());
         // Room at the foot of the rail and the sidebar for the floating card.
         let foot_room = if glass_account && !has_dock {
             crate::account::HEIGHT + gap * 2.0

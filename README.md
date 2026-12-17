@@ -4,7 +4,7 @@
 
 <br />
 
-![Versión](https://img.shields.io/badge/versión-0.6.0-fb7185?style=flat-square&labelColor=150f14)
+![Versión](https://img.shields.io/badge/versión-0.7.0-fb7185?style=flat-square&labelColor=150f14)
 ![Plataforma](https://img.shields.io/badge/Windows%20%7C%20Linux-x64-5fd7ff?style=flat-square&labelColor=150f14)
 ![Idioma](https://img.shields.io/badge/idioma-castellano-ffb454?style=flat-square&labelColor=150f14)
 ![NitroFAST](https://img.shields.io/badge/NitroFAST-incluido-a06bff?style=flat-square&labelColor=150f14)
@@ -66,6 +66,7 @@ Todas las versiones y sus novedades, en **[Releases](../../releases)**.
 | ✨ **DiscFast+** | Registro de mensajes borrados y editados, partir mensajes largos, galería con Google Lens, visor de permisos, avisos de amigos, dispositivos de cada miembro, modo fantasma y marcar todo como leído |
 | 🔒 **Bloqueo con PIN** | Si quieres, DiscFast pide un PIN al abrirse y cada vez que lo sacas de la bandeja. El PIN se guarda cifrado junto a tu sesión, y mientras está bloqueado las notificaciones no enseñan nada. En **Ajustes → DiscFast+** |
 | 🤖 **Control remoto de Claude Code** | Maneja las sesiones de Claude Code de tu PC de casa desde cualquier DiscFast, cifrado y con PIN. Mira la guía más abajo |
+| 📻 **Radio y Spotify** | Un mini reproductor encima de tu tarjeta: cientos de emisoras españolas (con buscador y favoritas) y los controles de tu Spotify |
 | 🎨 **Temas e iconos** | Hoguera por defecto y 20 temas más (Catppuccin, Dracula, Nord, Gruvbox…). El icono de la app toma el color de cada tema |
 | 🎙️ **Voz y vídeo** | Llamadas, cámara y compartir pantalla hasta 1440p 60 fps, con supresión de ruido y codificación por la gráfica |
 | 🧩 **Plugins y temas** | Tienda con los plugins de Yapfast y los de DiscFast, como **Eliminao** (mensajes temporales), en sandbox y sin acceso a tu cuenta; y tienda de temas |
@@ -90,6 +91,9 @@ pide tu **PIN**. El nombre del panel lo eliges tú.
 1. Pon un PIN en **Ajustes → DiscFast+ → Bloqueo con PIN**.
 2. En **Control remoto → Controlar tu ordenador**, escribe el código y pulsa **Emparejar**.
 3. Aparece un icono de robot en la lista de servidores: ese es tu panel.
+
+Desde el panel puedes elegir cualquier carpeta dentro de las que permitas, **retomar** una sesión
+que empezaste en casa, o copiar el comando para **continuar en casa** una sesión del panel.
 
 > El agente no abre puertos: solo se conecta a Discord. Apagado no consume nada. Cada
 > persona necesita su propia cuenta de Claude Code.
@@ -153,6 +157,8 @@ about **30 MB of RAM** against ~700 MB for the official app, and a Spanish inter
   everything as read.
 - **PIN lock**: optionally asks for a PIN when it opens and each time it comes back
   from the tray (the PIN is only stored hashed).
+- **Radio and Spotify**: a mini player above your card with hundreds of Spanish radio stations
+  (search and favourites) and controls for your Spotify (Premium needed to control it).
 - **Claude Code remote control**: drive the Claude Code sessions on your home computer from any
   DiscFast, end-to-end encrypted through a Discord bot of your own, behind your PIN.
 - **Discord's original sounds** with one button, downloaded from Discord on your PC.

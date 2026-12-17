@@ -38,8 +38,11 @@ pub struct RemoteUi {
     selected: Option<String>,
     draft: String,
     creating: bool,
+    /// The list of the computer's own sessions, while open.
+    taking: bool,
     new_name: String,
-    new_folder: usize,
+    /// The folder a new session starts in, as browsed on the computer.
+    new_path: Option<String>,
     new_mode: Mode,
     // Settings' fields.
     code: String,
@@ -65,8 +68,16 @@ pub enum Event {
     Allow,
     Forget,
     Creating,
+    /// The list of the computer's own sessions opened or closed, and one of
+    /// them taken up by its Claude Code id.
+    Taking,
+    Take(String),
+    /// The command that goes on with a session in a terminal at home,
+    /// copied.
+    CopyResume,
     NewName(String),
-    NewFolder(usize),
+    /// A folder on the computer opened, to start a new session in it.
+    Browse(String),
     NewMode(Mode),
     Create,
     // Settings.
@@ -165,16 +176,71 @@ pub fn update(app: &mut App, event: Event) -> Task<Message> {
                 ask(app, request);
             }
         }
+        Event::Taking => {
+            ui.taking = !ui.taking;
+            ui.creating = false;
+            if ui.taking {
+                ask(app, Request::Recent);
+            }
+        }
+        Event::Take(claude) => {
+            ui.taking = false;
+            if let Some(recent) = app
+                .client
+                .state()
+                .remote
+                .recent
+                .iter()
+                .find(|recent| recent.claude == claude)
+                .cloned()
+            {
+                let name: String = recent.first.chars().take(32).collect();
+                ask(
+                    app,
+                    Request::Adopt {
+                        claude: recent.claude,
+                        folder: recent.folder,
+                        name,
+                    },
+                );
+            }
+        }
+        Event::CopyResume => {
+            let claude = ui.selected.as_deref().and_then(|id| {
+                app.client
+                    .state()
+                    .remote
+                    .sessions
+                    .iter()
+                    .find(|session| session.id == id)
+                    .and_then(|session| session.claude.clone())
+            });
+            if let Some(claude) = claude {
+                app.remote_ui.note = Some(("Copied: paste it in a terminal at home.", false));
+                return iced::clipboard::write(format!("claude --resume {claude}"));
+            }
+        }
         Event::Creating => {
+            ui.taking = false;
             ui.creating = !ui.creating;
             ui.new_name.clear();
+            // The first allowed folder opens at once.
+            if ui.creating && ui.new_path.is_none() {
+                let first = app.client.state().remote.folders.first().cloned();
+                if let Some(path) = first {
+                    app.remote_ui.new_path = Some(path.clone());
+                    ask(app, Request::Browse { path });
+                }
+            }
         }
         Event::NewName(name) => ui.new_name = name,
-        Event::NewFolder(at) => ui.new_folder = at,
+        Event::Browse(path) => {
+            ui.new_path = Some(path.clone());
+            ask(app, Request::Browse { path });
+        }
         Event::NewMode(mode) => ui.new_mode = mode,
         Event::Create => {
-            let folders = &app.client.state().remote.folders;
-            if let Some(folder) = folders.get(app.remote_ui.new_folder).cloned() {
+            if let Some(folder) = app.remote_ui.new_path.clone() {
                 let ui = &mut app.remote_ui;
                 ui.creating = false;
                 let request = Request::New {
@@ -457,11 +523,28 @@ fn unlocked<'a>(
         Kind::Ghost,
         Some(Message::Remote(Event::Creating)),
     );
-    let mut side = column![new, scrollable(list).height(Length::Fill)].spacing(10);
+    let take = action(
+        theme,
+        if ui.taking {
+            "Cancel"
+        } else {
+            "Take up one from home"
+        },
+        Kind::Ghost,
+        Some(Message::Remote(Event::Taking)),
+    );
+    let mut side = column![
+        row![new, take].spacing(4),
+        scrollable(list).height(Length::Fill)
+    ]
+    .spacing(10);
     if ui.creating {
         side = side.push(new_form(cx));
     }
-    let side = container(side).width(250).height(Length::Fill);
+    if ui.taking {
+        side = side.push(recent_list(cx));
+    }
+    let side = container(side).width(310).height(Length::Fill);
     // The conversation.
     let talk: Element<'a, Message> = match ui
         .selected
@@ -523,21 +606,253 @@ fn session_row<'a>(cx: Ctx<'a>, session: &'a Session, selected: bool) -> Element
     .into()
 }
 
+/// The computer's own recent sessions, to take one up: its first
+/// instruction and folder.
+fn recent_list<'a>(cx: Ctx<'a>) -> Element<'a, Message> {
+    let theme = cx.look.theme;
+    let recent = &cx.state.remote.recent;
+    let mut list = column![
+        text("Sessions started on your computer. Close it there first.")
+            .size(12)
+            .color(theme.muted)
+    ]
+    .spacing(6);
+    if recent.is_empty() {
+        list = list.push(
+            text("None in the allowed folders.")
+                .size(13)
+                .color(theme.muted),
+        );
+    }
+    for session in recent {
+        list = list.push(
+            button(
+                column![
+                    iced::widget::Text::raw(session.first.clone())
+                        .size(13)
+                        .color(theme.text),
+                    iced::widget::Text::raw(session.folder.clone())
+                        .size(11)
+                        .color(theme.muted),
+                ]
+                .spacing(2),
+            )
+            .width(Length::Fill)
+            .padding([6, 8])
+            .style({
+                let ground = theme.panel;
+                move |_, _| button::Style {
+                    background: Some(ground.into()),
+                    border: crate::style::round(8.0),
+                    ..button::Style::default()
+                }
+            })
+            .on_press(Message::Remote(Event::Take(session.claude.clone()))),
+        );
+    }
+    container(scrollable(list).height(Length::Fixed(260.0)))
+        .padding(10)
+        .style({
+            let raised = theme.raised;
+            move |_| rounded(raised, 10)
+        })
+        .into()
+}
+
+/// One line of the folder browser: an icon, the name and, for a folder
+/// to open, a chevron; lit under the pointer.
+fn folder_line<'a>(
+    cx: Ctx<'a>,
+    icon: Icon,
+    name: String,
+    opens: bool,
+    path: String,
+) -> Element<'a, Message> {
+    let theme = cx.look.theme;
+    let mut line = row![
+        cx.look
+            .glyph(icon, 16, if opens { theme.accent } else { theme.secondary })
+            .boxed(16),
+        iced::widget::Text::raw(name)
+            .size(13)
+            .color(theme.text)
+            .wrapping(iced::widget::text::Wrapping::None)
+            .width(Length::Fill),
+    ]
+    .spacing(10)
+    .align_y(Alignment::Center);
+    if opens {
+        line = line.push(cx.look.glyph(Icon::ChevronRight, 14, theme.muted).boxed(14));
+    }
+    let hover = theme.raised;
+    button(line)
+        .width(Length::Fill)
+        .padding([7, 10])
+        .style(move |_, status| button::Style {
+            background: matches!(status, button::Status::Hovered | button::Status::Pressed)
+                .then(|| hover.into()),
+            border: crate::style::round(8.0),
+            ..button::Style::default()
+        })
+        .on_press(Message::Remote(Event::Browse(path)))
+        .into()
+}
+
+/// The folder browsed, as steps from its allowed folder down, each of
+/// which opens it: the allowed folder whole, then one name each.
+fn breadcrumb<'a>(cx: Ctx<'a>, root: &str, path: &str) -> Element<'a, Message> {
+    let theme = cx.look.theme;
+    let separator = separator(path);
+    let mut steps = vec![(root.trim_end_matches(separator).to_owned(), root.to_owned())];
+    let mut at = root.to_owned();
+    for name in path[root.len().min(path.len())..]
+        .split(separator)
+        .filter(|name| !name.is_empty())
+    {
+        at = child(&at, name);
+        steps.push((name.to_owned(), at.clone()));
+    }
+    let last = steps.len() - 1;
+    let mut trail = row![].spacing(2).align_y(Alignment::Center);
+    for (index, (name, path)) in steps.into_iter().enumerate() {
+        if index > 0 {
+            trail = trail.push(cx.look.glyph(Icon::ChevronRight, 12, theme.muted).boxed(12));
+        }
+        let here = index == last;
+        let step = iced::widget::Text::raw(name)
+            .size(12)
+            .font(if here { BOLD } else { iced::Font::DEFAULT })
+            .color(if here { theme.accent } else { theme.secondary });
+        trail = trail.push(
+            mouse_area(container(step).padding([2, 4]))
+                .on_press(Message::Remote(Event::Browse(path)))
+                .interaction(iced::mouse::Interaction::Pointer),
+        );
+    }
+    trail.wrap().into()
+}
+
+/// The computer's separator, which may not be this one's.
+fn separator(path: &str) -> char {
+    if path.contains('\\') { '\\' } else { '/' }
+}
+
+/// `path` with `name` inside it, written as the computer writes paths.
+fn child(path: &str, name: &str) -> String {
+    let separator = separator(path);
+    let mut joined = path.trim_end_matches(separator).to_owned();
+    joined.push(separator);
+    joined.push_str(name);
+    joined
+}
+
+/// The folder holding `path`, keeping a drive's or the root's separator.
+fn parent(path: &str) -> Option<String> {
+    let separator = separator(path);
+    let trimmed = path.trim_end_matches(separator);
+    let at = trimmed.rfind(separator)?;
+    let up = &trimmed[..at];
+    Some(if up.is_empty() || up.ends_with(':') {
+        format!("{up}{separator}")
+    } else {
+        up.to_owned()
+    })
+}
+
 fn new_form<'a>(cx: Ctx<'a>) -> Element<'a, Message> {
     let theme = cx.look.theme;
     let ui = cx.remote_ui;
     let remote = &cx.state.remote;
-    let mut folders = column![text("Folder").size(12).color(theme.muted)].spacing(4);
-    for (at, folder) in remote.folders.iter().enumerate() {
-        let chosen = at == ui.new_folder;
+    let mut folders = column![text("Folder").size(12).color(theme.muted)].spacing(6);
+    // Several allowed folders: one chip each, the one browsed lit.
+    if remote.folders.len() > 1 {
+        let mut roots = row![].spacing(6);
+        for root in &remote.folders {
+            let inside = ui
+                .new_path
+                .as_deref()
+                .is_some_and(|path| path.starts_with(root.as_str()));
+            roots = roots.push(action(
+                theme,
+                root.as_str(),
+                if inside { Kind::Primary } else { Kind::Ghost },
+                Some(Message::Remote(Event::Browse(root.clone()))),
+            ));
+        }
+        folders = folders.push(roots.wrap());
+    }
+    let root = ui.new_path.as_deref().and_then(|path| {
+        remote
+            .folders
+            .iter()
+            .filter(|root| path.starts_with(root.as_str()))
+            .max_by_key(|root| root.len())
+    });
+    if let (Some(path), Some(root)) = (ui.new_path.as_deref(), root) {
+        let mut inside = column![].spacing(2);
+        if path.len() > root.len()
+            && let Some(up) = parent(path)
+        {
+            inside = inside.push(folder_line(
+                cx,
+                Icon::ArrowLeft,
+                yapfast_iced_kit::i18n::tr("Back").into_owned(),
+                false,
+                up,
+            ));
+        }
+        match &remote.browsed {
+            Some((browsed, names)) if browsed == path => {
+                for name in names {
+                    inside = inside.push(folder_line(
+                        cx,
+                        Icon::Folder,
+                        name.clone(),
+                        true,
+                        child(path, name),
+                    ));
+                }
+                if names.is_empty() {
+                    inside = inside.push(
+                        container(text("No folders inside.").size(12).color(theme.muted))
+                            .padding([8, 10]),
+                    );
+                }
+            }
+            _ => {
+                inside = inside
+                    .push(container(text("Loading…").size(12).color(theme.muted)).padding([8, 10]))
+            }
+        }
+        let ground = theme.panel;
         folders = folders.push(
-            mouse_area(
-                text(format!("{} {folder}", if chosen { "●" } else { "○" }))
-                    .size(13)
-                    .color(if chosen { theme.text } else { theme.secondary }),
+            container(
+                column![
+                    container(breadcrumb(cx, root, path)).padding([8, 8]),
+                    scrollable(container(inside).padding([0, 4])).height(Length::Fixed(200.0)),
+                ]
+                .spacing(2),
             )
-            .on_press(Message::Remote(Event::NewFolder(at)))
-            .interaction(iced::mouse::Interaction::Pointer),
+            .padding(Padding::ZERO.bottom(6))
+            .style(move |_| rounded(ground, 10)),
+        );
+        let name = path
+            .trim_end_matches(separator(path))
+            .rsplit(separator(path))
+            .next()
+            .unwrap_or(path)
+            .to_owned();
+        folders = folders.push(
+            row![
+                cx.look.glyph(Icon::Check, 14, theme.accent).boxed(14),
+                iced::widget::Text::raw(
+                    yapfast_iced_kit::i18n::tr("It starts in {}").replace("{}", &name)
+                )
+                .size(12)
+                .color(theme.secondary),
+            ]
+            .spacing(6)
+            .align_y(Alignment::Center),
         );
     }
     if remote.folders.is_empty() {
@@ -582,7 +897,9 @@ fn new_form<'a>(cx: Ctx<'a>) -> Element<'a, Message> {
                 theme,
                 "Start",
                 Kind::Primary,
-                (!remote.folders.is_empty()).then_some(Message::Remote(Event::Create)),
+                ui.new_path
+                    .is_some()
+                    .then_some(Message::Remote(Event::Create)),
             ),
         ]
         .spacing(8),
@@ -624,6 +941,14 @@ fn conversation<'a>(cx: Ctx<'a>, session: &'a Session) -> Element<'a, Message> {
             "Stop",
             Kind::Danger,
             Some(Message::Remote(Event::Stop)),
+        ));
+    }
+    if session.claude.is_some() {
+        actions = actions.push(action(
+            theme,
+            "Continue at home",
+            Kind::Ghost,
+            Some(Message::Remote(Event::CopyResume)),
         ));
     }
     actions = actions.push(action(
@@ -967,6 +1292,20 @@ pub fn settings<'a>(cx: &Ctx<'a>) -> Element<'a, Message> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn folders_are_walked_as_the_computer_writes_them() {
+        assert_eq!(child("F:\\", "Proyectos"), "F:\\Proyectos");
+        assert_eq!(child("F:\\Proyectos", "web"), "F:\\Proyectos\\web");
+        assert_eq!(child("/home/poxi", "web"), "/home/poxi/web");
+        assert_eq!(
+            parent("F:\\Proyectos\\web").as_deref(),
+            Some("F:\\Proyectos")
+        );
+        assert_eq!(parent("F:\\Proyectos").as_deref(), Some("F:\\"));
+        assert_eq!(parent("F:\\"), None);
+        assert_eq!(parent("/home").as_deref(), Some("/"));
+    }
 
     #[test]
     fn the_panel_is_named_as_chosen() {

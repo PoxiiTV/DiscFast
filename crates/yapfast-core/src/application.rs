@@ -826,6 +826,9 @@ pub struct AppState {
     /// DiscFast's remote control, as the window shows it (`crate::remote`).
     #[cfg(feature = "discord")]
     pub remote: crate::remote::RemoteView,
+    /// The mini player's radio and Spotify (`crate::music`).
+    #[cfg(feature = "discord")]
+    pub music: crate::music::MusicView,
     /// Nameplates aren't fetched or shown, in member lists or on the
     /// account's card.
     pub hide_nameplates: bool,
@@ -3116,6 +3119,10 @@ pub enum Action {
     RemoteUnpair,
     #[cfg(feature = "discord")]
     Remote(yapfast_discord::remote::Request),
+    /// The mini player's radio and Spotify. A station's speakers and volume
+    /// are filled in from the app's.
+    #[cfg(feature = "discord")]
+    Music(crate::music::MusicCommand),
     /// Turns nameplates off, or on again.
     HideNameplates(bool),
     /// Leave out messages from people this account blocked, rather than
@@ -5720,9 +5727,44 @@ impl Application {
                 )))]
             }
             #[cfg(feature = "discord")]
-            Action::RemoteUnpair => vec![Effect::Backend(Command::Discord(DiscordCommand::Remote(
-                crate::remote::RemoteCommand::Unpair,
-            )))],
+            Action::RemoteUnpair => vec![Effect::Backend(Command::Discord(
+                DiscordCommand::Remote(crate::remote::RemoteCommand::Unpair),
+            ))],
+            #[cfg(feature = "discord")]
+            Action::Music(command) => {
+                use crate::music::MusicCommand;
+                let music = &mut self.state.music;
+                let command = match command {
+                    MusicCommand::Stations => {
+                        music.listing = true;
+                        MusicCommand::Stations
+                    }
+                    MusicCommand::Play { station, .. } => {
+                        music.radio = crate::music::RadioNow {
+                            station: Some(station.clone()),
+                            loading: true,
+                            ..Default::default()
+                        };
+                        MusicCommand::Play {
+                            station,
+                            speakers: self.state.voice.speaker.clone(),
+                            volume: music.volume,
+                        }
+                    }
+                    MusicCommand::Stop => {
+                        music.radio = crate::music::RadioNow::default();
+                        MusicCommand::Stop
+                    }
+                    MusicCommand::Volume(volume) => {
+                        music.volume = volume.clamp(0.0, 1.0);
+                        MusicCommand::Volume(music.volume)
+                    }
+                    other => other,
+                };
+                vec![Effect::Backend(Command::Discord(DiscordCommand::Music(
+                    command,
+                )))]
+            }
             #[cfg(feature = "discord")]
             Action::Remote(request) => vec![Effect::Backend(Command::Discord(
                 DiscordCommand::Remote(crate::remote::RemoteCommand::Send(request)),
@@ -6715,7 +6757,11 @@ impl Application {
                 {
                     self.state.drafts.insert(room.clone(), split.original);
                 }
-                if self.split.as_ref().is_some_and(|split| split.rest.is_empty()) {
+                if self
+                    .split
+                    .as_ref()
+                    .is_some_and(|split| split.rest.is_empty())
+                {
                     self.split = None;
                 }
                 if let Some(next) = next {
@@ -6832,6 +6878,8 @@ impl Application {
             Event::PluginRate { plugin, note } => self.plugins_rate(&plugin, &note),
             #[cfg(feature = "discord")]
             Event::Remote(event) => self.state.remote.apply(event),
+            #[cfg(feature = "discord")]
+            Event::Music(event) => self.state.music.apply(event),
             #[cfg(feature = "plugins")]
             Event::SpotifyShared(now) => self.plugins_spotify_shared(now),
             Event::LoggedOut => {

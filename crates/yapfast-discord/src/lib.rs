@@ -47,6 +47,7 @@ pub mod pool;
 pub mod presence_filter;
 pub mod profile;
 pub mod profile_effect;
+pub mod radio;
 pub mod ready;
 pub mod remote;
 pub mod remote_auth;

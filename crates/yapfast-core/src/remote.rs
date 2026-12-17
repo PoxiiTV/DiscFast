@@ -11,7 +11,7 @@ use std::{
 
 use tokio::sync::mpsc::UnboundedSender;
 use yapfast_discord::{
-    remote::{self, Entry, Gathering, Offer, PAIRING, Paired, Reply, Request, Session},
+    remote::{self, Entry, Gathering, Offer, PAIRING, Paired, Recent, Reply, Request, Session},
     service::Discord,
 };
 
@@ -49,6 +49,10 @@ pub struct RemoteView {
     pub histories: HashMap<String, Vec<Entry>>,
     /// When the agent was last heard from, in Unix milliseconds.
     pub heard: Option<u64>,
+    /// The computer's own recent Claude Code sessions, as Recent asked.
+    pub recent: Vec<Recent>,
+    /// The folder last browsed and the folders inside it.
+    pub browsed: Option<(String, Vec<String>)>,
 }
 
 impl RemoteView {
@@ -106,6 +110,8 @@ impl RemoteView {
                 self.sessions.retain(|found| found.id != session);
                 self.histories.remove(&session);
             }
+            Reply::Recent { sessions } => self.recent = sessions,
+            Reply::Folder { path, folders } => self.browsed = Some((path, folders)),
             Reply::Problem { text } => self.problem = Some(text),
         }
     }

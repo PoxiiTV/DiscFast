@@ -96,6 +96,17 @@ pub struct Session {
     pub claude: Option<String>,
 }
 
+/// A Claude Code session started on the computer itself, which the panel
+/// can take up: its id, folder, first instruction and when it last
+/// changed, in Unix milliseconds.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Recent {
+    pub claude: String,
+    pub folder: String,
+    pub first: String,
+    pub updated: u64,
+}
+
 /// One line of a session's conversation.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "t", rename_all = "snake_case")]
@@ -142,6 +153,18 @@ pub enum Request {
     Forget {
         session: String,
     },
+    /// The computer's own recent Claude Code sessions in allowed folders.
+    Recent,
+    /// The folders inside an allowed folder, to start a session in one.
+    Browse {
+        path: String,
+    },
+    /// One of those taken up as a session of the panel's.
+    Adopt {
+        claude: String,
+        folder: String,
+        name: String,
+    },
 }
 
 /// What the agent tells its DiscFast.
@@ -170,6 +193,15 @@ pub enum Reply {
     /// A session was forgotten.
     Gone {
         session: String,
+    },
+    /// What Recent asked.
+    Recent {
+        sessions: Vec<Recent>,
+    },
+    /// What Browse asked: the folders inside `path`, by name.
+    Folder {
+        path: String,
+        folders: Vec<String>,
     },
     Problem {
         text: String,
@@ -430,7 +462,9 @@ static INBOX: std::sync::OnceLock<tokio::sync::broadcast::Sender<String>> =
     std::sync::OnceLock::new();
 
 pub fn set_channel(channel: Option<String>) {
-    *CHANNEL.write().unwrap_or_else(|poisoned| poisoned.into_inner()) = channel;
+    *CHANNEL
+        .write()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = channel;
 }
 
 pub fn is_remote_channel(channel: &str) -> bool {

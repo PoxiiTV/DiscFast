@@ -394,6 +394,12 @@ pub struct Prefs {
     /// computer's agent runs, started again with DiscFast.
     pub remote_name: Option<String>,
     pub agent_on: bool,
+    /// The mini player above the account's card, on unless turned off; the
+    /// radio's volume, last station and starred stations' ids.
+    pub mini_player: Option<bool>,
+    pub radio_volume: Option<f32>,
+    pub radio_last: Option<yapfast_core::yapfast_discord::radio::Station>,
+    pub radio_stars: Vec<String>,
     pub translate_to: Option<String>,
     /// The PIN lock's sealed PIN (`app_lock`), while one is set.
     pub app_pin: Option<String>,
@@ -1258,7 +1264,11 @@ mod writing {
         assert!(Layout::read(folder.path()).prefs.check_for_updates);
         std::fs::write(folder.path().join(LAYOUT), r#"{"theme": "sakura"}"#).expect("the layout");
         assert!(Layout::read(folder.path()).prefs.check_for_updates);
-        std::fs::write(folder.path().join(LAYOUT), r#"{"check_for_updates": false}"#).expect("the layout");
+        std::fs::write(
+            folder.path().join(LAYOUT),
+            r#"{"check_for_updates": false}"#,
+        )
+        .expect("the layout");
         assert!(!Layout::read(folder.path()).prefs.check_for_updates);
     }
 

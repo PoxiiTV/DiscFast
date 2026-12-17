@@ -311,6 +311,8 @@ pub struct App {
     pub friends_seen: crate::friend_alerts::Seen,
     /// DiscFast's remote control (`remote_panel`).
     pub remote_ui: crate::remote_panel::RemoteUi,
+    /// The mini player above the account's card (`mini_player`).
+    pub player_ui: crate::mini_player::PlayerUi,
     /// Manage Accounts' Add Account step.
     pub accounts: crate::accounts::Accounts,
 }
@@ -523,6 +525,7 @@ impl App {
             permissions: None,
             friends_seen: Default::default(),
             remote_ui: Default::default(),
+            player_ui: Default::default(),
             accounts: Default::default(),
         };
         crate::window_bar::fit_window(&mut app);
@@ -788,6 +791,7 @@ impl App {
             Message::Lock(event) => crate::app_lock::update(self, event),
             Message::Translate(event) => crate::translate::update(self, event),
             Message::Remote(event) => crate::remote_panel::update(self, event),
+            Message::Player(event) => crate::mini_player::update(self, event),
             Message::ClosePermissions => {
                 crate::permissions::close(self);
                 Task::none()

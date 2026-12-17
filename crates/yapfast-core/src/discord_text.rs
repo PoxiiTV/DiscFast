@@ -191,6 +191,8 @@ pub(crate) enum Wake {
     VoiceMessage(Option<crate::voice_message::Report>),
     /// The song the session shares changed, for a plugin's `spotify_state`.
     Music(Option<Option<Arc<serde_json::Value>>>),
+    /// The station playing (`crate::music`).
+    Radio(crate::music::RadioWake),
 }
 
 /// The linked Discord account in the chat actor: its connection and the open
@@ -211,6 +213,8 @@ pub(crate) struct Chat {
     saving: tokio::time::Interval,
     /// The video playing in the open channel or the thread beside it.
     video: Option<crate::playback::Playback>,
+    /// The mini player's station playing.
+    radio: Option<crate::music::Radio>,
     /// How loud the last video played, and whether muted: the next plays
     /// the same.
     video_sound: (f32, bool),
@@ -265,6 +269,7 @@ impl Chat {
                 saving
             },
             video: None,
+            radio: None,
             video_sound: (1.0, false),
             voice_message: None,
             remote: crate::remote::Link::default(),
@@ -280,6 +285,10 @@ impl Chat {
         self.remote.listen(events);
         if let Command::Discord(DiscordCommand::Remote(command)) = command {
             self.remote.command(&self.discord, command, events);
+            return;
+        }
+        if let Command::Discord(DiscordCommand::Music(command)) = command {
+            self.music(command, events);
             return;
         }
         // A plugin's command is carried out as any other, with the account's
@@ -569,6 +578,44 @@ impl Chat {
         }
     }
 
+    /// Carries out the mini player's command (`crate::music`).
+    fn music(&mut self, command: crate::music::MusicCommand, events: &UnboundedSender<Event>) {
+        use crate::music::{MusicCommand, MusicEvent, Radio, RadioNow};
+        match command {
+            MusicCommand::Stations => crate::music::stations(events),
+            MusicCommand::Play {
+                station,
+                speakers,
+                volume,
+            } => {
+                self.radio = None;
+                let now = match Radio::start(station.clone(), speakers, volume) {
+                    Ok(radio) => {
+                        let now = radio.now(true);
+                        self.radio = Some(radio);
+                        now
+                    }
+                    Err(error) => {
+                        tracing::warn!(error = format!("{error:#}"), "could not play a station");
+                        RadioNow {
+                            station: Some(station),
+                            error: Some("DiscFast couldn't play this station.".into()),
+                            ..RadioNow::default()
+                        }
+                    }
+                };
+                let _ = events.send(Event::Music(MusicEvent::Radio(now)));
+            }
+            MusicCommand::Stop => self.radio = None,
+            MusicCommand::Volume(volume) => {
+                if let Some(radio) = &mut self.radio {
+                    radio.volume(volume);
+                }
+            }
+            MusicCommand::Spotify(command) => crate::music::spotify(&self.discord, command, events),
+        }
+    }
+
     /// Waits for Discord. Cancel safe: the chat actor handles what it returns.
     pub(crate) async fn wait(&mut self) -> Wake {
         let typing_deadline = self.channels.typing_deadline;
@@ -581,6 +628,7 @@ impl Chat {
             wake = next_video(&mut self.video) => Wake::Video(wake),
             report = next_voice_message(&mut self.voice_message) => Wake::VoiceMessage(report),
             song = next_song(&mut self.music) => Wake::Music(song),
+            wake = crate::music::next(&mut self.radio) => Wake::Radio(wake),
         }
     }
 
@@ -671,6 +719,16 @@ impl Chat {
             #[cfg(not(feature = "plugins"))]
             Wake::Music(Some(_)) => {}
             Wake::Music(None) => {}
+            Wake::Radio(wake) => {
+                if let Some(radio) = &mut self.radio {
+                    let going = radio.handle(wake);
+                    let now = radio.now(going);
+                    if !going {
+                        self.radio = None;
+                    }
+                    let _ = events.send(Event::Music(crate::music::MusicEvent::Radio(now)));
+                }
+            }
             Wake::Snapshot(None) | Wake::Live(None) => {}
         }
     }
