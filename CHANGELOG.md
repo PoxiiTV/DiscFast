@@ -1,12 +1,20 @@
 # Changelog
 
+## v0.7.1
+
+### 🇪🇸 Español
+- **Radio y Spotify** ahora viene **desactivado por defecto**: actívalo en **Ajustes → DiscFast+ → Radio y Spotify**.
+
+### 🇬🇧 English
+- **Radio and Spotify** now comes **off by default**: turn it on in **Settings → DiscFast+ → Radio and Spotify**.
+
 ## v0.7.0
 
 ### 🇪🇸 Español
 - **Radio y Spotify**: un mini reproductor encima de tu tarjeta, que se pliega en una sola línea.
   - **Radio**: cientos de emisoras españolas ordenadas por las más escuchadas (Cadena 100, LOS40, COPE, SER, Rock FM, Cadena Dial, Kiss FM, RAC1…), con buscador, ⭐ favoritas, volumen y el título de lo que suena cuando la emisora lo envía.
   - **Spotify**: la canción que suena, reproducir/pausa, anterior/siguiente, aleatorio, repetir, barra de tiempo y volumen. Controlarlo necesita Spotify vinculado en Conexiones y Premium.
-  - No gasta nada mientras no lo usas; se puede quitar en **Ajustes → DiscFast+**.
+  - Viene desactivado: actívalo en **Ajustes → DiscFast+**. No gasta nada mientras no lo usas.
 - **Control remoto**:
   - **Elige la carpeta que quieras**: un explorador con la ruta arriba para moverte por las carpetas permitidas.
   - **Retomar de casa**: sigue desde fuera una sesión de Claude Code que empezaste en el PC.
@@ -16,7 +24,7 @@
 - **Radio and Spotify**: a mini player above your card that folds into a single line.
   - **Radio**: hundreds of Spanish stations, most listened first (Cadena 100, LOS40, COPE, SER, Rock FM, Cadena Dial, Kiss FM, RAC1…), with search, ⭐ favourites, volume and what's playing when the station sends it.
   - **Spotify**: the song playing, play/pause, previous/next, shuffle, repeat, a time bar and volume. Controlling it needs Spotify linked in Connections and Premium.
-  - It costs nothing while unused; turn it off in **Settings → DiscFast+**.
+  - It comes off: turn it on in **Settings → DiscFast+**. It costs nothing while unused.
 - **Remote control**:
   - **Pick any folder**: a browser with a path bar to move through the allowed folders.
   - **Take up one from home**: carry on from anywhere a Claude Code session you started on the computer.

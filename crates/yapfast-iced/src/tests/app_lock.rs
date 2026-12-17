@@ -316,6 +316,7 @@ fn capturas() {
         }));
     });
     app.layout.prefs.radio_stars = vec!["2".into()];
+    app.layout.prefs.mini_player = Some(true);
     let player = |app: &mut App, event| {
         let _ = app.update(Message::Player(event));
     };

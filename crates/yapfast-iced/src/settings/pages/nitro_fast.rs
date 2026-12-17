@@ -88,7 +88,7 @@ impl<'a> Page<'a> {
                 ))
                 .push(self.flip(
                     Key::MiniPlayer,
-                    prefs.mini_player.unwrap_or(true),
+                    prefs.mini_player.unwrap_or(false),
                     Pref::MiniPlayer,
                 ))
                 .push(self.flip(

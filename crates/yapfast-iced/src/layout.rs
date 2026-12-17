@@ -394,7 +394,7 @@ pub struct Prefs {
     /// computer's agent runs, started again with DiscFast.
     pub remote_name: Option<String>,
     pub agent_on: bool,
-    /// The mini player above the account's card, on unless turned off; the
+    /// The mini player above the account's card, off unless turned on; the
     /// radio's volume, last station and starred stations' ids.
     pub mini_player: Option<bool>,
     pub radio_volume: Option<f32>,

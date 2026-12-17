@@ -64,9 +64,9 @@ pub enum Event {
     Poll,
 }
 
-/// Whether the player shows: on unless turned off, with Discord linked.
+/// Whether the player shows: off unless turned on, with Discord linked.
 pub fn shown(cx: Ctx<'_>) -> bool {
-    cx.layout.prefs.mini_player.unwrap_or(true) && cx.state.discord_linked
+    cx.layout.prefs.mini_player.unwrap_or(false) && cx.state.discord_linked
 }
 
 fn music(app: &mut App, command: MusicCommand) {
