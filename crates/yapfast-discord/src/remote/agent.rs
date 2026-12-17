@@ -1,20 +1,33 @@
 //! `discfast --agent`: the home computer's half of the remote control. It
 //! connects to Discord as the person's own bot, pairs with their DiscFast by
 //! the code it shows, and runs Claude Code sessions for it in the folders
-//! the person allowed, one `claude -p` run per instruction, resumed from
-//! the last, its output streamed back sealed.
+//! the person allowed, its output streamed back sealed.
 //!
-//! It keeps everything under `<data>/agent/`: `agent.json` (the computer's
-//! name and the folders), `sessions.json`, each session's conversation in
-//! `history/`, and `status.json`, which DiscFast's settings read. A `stop`
-//! file there ends it. The bot's token and the pairing stay in the
-//! credential store, beside the Discord logins.
+//! Each session in use is one Claude Code kept running
+//! (`claude -p --input-format stream-json`): an instruction goes in at once,
+//! even while it works; what it asks to be allowed comes out as a request
+//! the panel answers (`--permission-prompt-tool stdio`); it can be
+//! interrupted, and its mode and model changed, as it runs. One left idle a
+//! while ends, to give its memory back, and starts again with `--resume`
+//! when it's next needed.
+//!
+//! Nothing of a conversation is kept here: Claude Code writes each session
+//! to `~/.claude/projects/*/<id>.jsonl`, the panel's history is read from
+//! there, and so `claude --continue` or `claude --resume` at the computer
+//! goes on from wherever the panel left it, and the other way round.
+//!
+//! It keeps under `<data>/agent/`: `agent.json` (the computer's name and the
+//! folders), `sessions.json`, `last_message` (the DM's last message it
+//! read, so those sent while it was off are read when it's back) and
+//! `status.json`, which DiscFast's settings read. A `stop` file there ends
+//! it. The bot's token and the pairing stay in the credential store, beside
+//! the Discord logins.
 
 use std::{
     collections::{HashMap, VecDeque},
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
-    time::Duration,
+    time::{Duration, Instant, SystemTime},
 };
 
 use anyhow::{Context as _, Result, anyhow};
@@ -22,15 +35,15 @@ use futures_util::{SinkExt, StreamExt};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::{
-    io::{AsyncBufReadExt, BufReader},
+    io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
     process::Child,
     sync::mpsc,
 };
 use tokio_tungstenite::tungstenite::Message as Frame;
 
 use super::{
-    AGENT_PAIRING, AGENT_TOKEN, Entry, Gathering, Paired, Recent, Reply, Request, Session, Status,
-    answer, new_digits, now_ms, pairing_code,
+    AGENT_PAIRING, AGENT_TOKEN, Ask, Entry, Gathering, Paired, Recent, Reply, Request, Session,
+    Status, Todo, answer, new_digits, now_ms, pairing_code,
 };
 
 const API: &str = "https://discord.com/api/v10";
@@ -40,8 +53,20 @@ const GATEWAY: &str = "wss://gateway.discord.gg/?v=10&encoding=json";
 const DIRECT_MESSAGES: u64 = 1 << 12;
 /// Between two messages to the DM, under Discord's five in five seconds.
 const PACE: Duration = Duration::from_millis(1_100);
-/// The most lines kept of one session's conversation.
-const KEPT: usize = 400;
+/// How many lines of a conversation one History sends.
+const PAGE: usize = 60;
+/// A Claude Code idle this long ends, to give its memory back.
+const IDLE: Duration = Duration::from_secs(20 * 60);
+/// A session's file changed this recently, with no Claude Code of the
+/// agent's running it, is in use at the computer.
+const AT_HOME: Duration = Duration::from_secs(90);
+/// How much of a tool's output, or of what it was given, is sent.
+const OUTPUT: usize = 2_000;
+/// The same, in a History, which carries many.
+const OUTPUT_IN_HISTORY: usize = 600;
+/// Windows' CREATE_NO_WINDOW: Claude Code and git run without a console.
+#[cfg(windows)]
+const NO_WINDOW: u32 = 0x0800_0000;
 
 /// What `agent.json` holds.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -69,6 +94,27 @@ pub struct State {
     /// The bot's id, for the link that invites it.
     #[serde(default)]
     pub bot: Option<String>,
+    /// When the program it runs was written, so DiscFast updated since
+    /// starts a new agent in its place.
+    #[serde(default)]
+    pub program: u64,
+}
+
+/// When this program's file was written, in seconds: it changes as
+/// DiscFast updates.
+pub fn program_stamp() -> u64 {
+    std::env::current_exe()
+        .and_then(std::fs::metadata)
+        .and_then(|meta| meta.modified())
+        .ok()
+        .and_then(|modified| modified.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |since| since.as_secs())
+}
+
+/// Whether this computer's agent runs an older DiscFast than this one.
+pub fn outdated(state: &State) -> bool {
+    // One from before DiscFast 0.8 says nothing of its program.
+    matches!(state.state.as_str(), "online" | "starting") && state.program != program_stamp()
 }
 
 pub fn folder(data: &Path) -> PathBuf {
@@ -124,14 +170,27 @@ pub fn invite_link(bot: &str) -> String {
     format!("https://discord.com/oauth2/authorize?client_id={bot}&scope=bot&permissions=0")
 }
 
-/// Runs the agent until its `stop` file appears or its token is refused.
-pub fn run(data: PathBuf) -> Result<()> {
+/// Runs the agent until its `stop` file appears or its token is refused;
+/// with `replace`, in place of one already running, which is asked to end.
+pub fn run(data: PathBuf, replace: bool) -> Result<()> {
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
-    // One agent for a data folder.
+    // One agent for a data folder: one already running carries on, unless
+    // this one replaces it.
     std::fs::create_dir_all(folder(&data))?;
     let lock = std::fs::File::create(folder(&data).join("agent.lock"))?;
     if lock.try_lock().is_err() {
-        return Err(anyhow!("The agent is already running."));
+        if !replace {
+            return Ok(());
+        }
+        ask_stop(&data);
+        let mut waited = 0;
+        while lock.try_lock().is_err() {
+            if waited >= 40 {
+                return Ok(());
+            }
+            std::thread::sleep(Duration::from_millis(500));
+            waited += 1;
+        }
     }
     let _ = std::fs::remove_file(folder(&data).join("stop"));
     let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -166,14 +225,35 @@ struct Agent {
     data: PathBuf,
     config: Config,
     sessions: Vec<Session>,
-    histories: HashMap<String, Vec<Entry>>,
-    running: HashMap<String, Child>,
-    /// The tools each session may use beyond its mode, once allowed.
-    allowed: HashMap<String, Vec<String>>,
+    /// The sessions whose Claude Code runs.
+    live: HashMap<String, Live>,
     paired: Option<Paired>,
     digits: String,
     bot: String,
     outbox: mpsc::UnboundedSender<Outgoing>,
+    /// Each Claude Code started gets the next, so what one that ended says
+    /// late isn't taken for its successor's.
+    started: u64,
+}
+
+/// A session's running Claude Code.
+struct Live {
+    child: Child,
+    /// What goes to its input: JSON lines.
+    input: mpsc::UnboundedSender<String>,
+    generation: u64,
+    /// When it last did anything.
+    last: Instant,
+    /// When the turn at work began, for how long it took.
+    turn: Option<Instant>,
+    /// What it asked to be allowed, by its request's id: what it would use
+    /// and the rules that would allow it from now on.
+    asks: HashMap<String, (Value, Value)>,
+    /// Its session file's size when it last finished, to see someone at the
+    /// computer go on with it in between.
+    size: Option<u64>,
+    /// The last lines it wrote on its error output, for why it ended.
+    errors: Arc<Mutex<VecDeque<String>>>,
 }
 
 /// What goes to Discord: a sealed reply, or a pairing answer as it is.
@@ -201,22 +281,24 @@ async fn main(data: PathBuf) -> Result<()> {
     let agent = Arc::new(Mutex::new(Agent {
         config: read_config(&data),
         sessions: read_sessions(&data),
-        histories: HashMap::new(),
-        running: HashMap::new(),
-        allowed: HashMap::new(),
+        live: HashMap::new(),
         paired,
         digits,
         bot: bot.clone(),
         outbox,
         data: data.clone(),
+        started: 0,
     }));
-    // Sessions left working when it last ended aren't any more.
+    // Nothing runs yet: what was at work when it last ended isn't.
     {
         let mut agent = lock(&agent);
         for session in &mut agent.sessions {
-            if session.status == Status::Working {
+            if matches!(session.status, Status::Working | Status::Blocked) {
                 session.status = Status::Stopped;
             }
+            session.live = false;
+            session.asks.clear();
+            session.doing = None;
         }
         save_sessions(&agent);
     }
@@ -227,6 +309,7 @@ async fn main(data: PathBuf) -> Result<()> {
         .timeout(Duration::from_secs(30))
         .build()?;
     tokio::spawn(sender(agent.clone(), http.clone(), token.clone(), outgoing));
+    tokio::spawn(keeper(agent.clone()));
     let stop = folder(&data).join("stop");
     let mut backoff = 1;
     loop {
@@ -245,8 +328,8 @@ async fn main(data: PathBuf) -> Result<()> {
             }
             () = wait_for(&stop) => {
                 let mut agent = lock(&agent);
-                for (_, mut child) in agent.running.drain() {
-                    let _ = child.start_kill();
+                for (_, mut live) in agent.live.drain() {
+                    let _ = live.child.start_kill();
                 }
                 return Ok(());
             }
@@ -272,6 +355,7 @@ fn tell_state(agent: &Shared, state: &str, error: Option<String>) {
             error,
             pid: std::process::id(),
             bot: Some(agent.bot.clone()),
+            program: program_stamp(),
         },
     );
 }
@@ -323,9 +407,12 @@ async fn gateway(agent: &Shared, http: &reqwest::Client, token: &str) -> Result<
                 }
                 match event["op"].as_u64() {
                     Some(0) => match event["t"].as_str() {
-                        Some("READY") => tell_state(agent, "online", None),
+                        Some("READY") => {
+                            tell_state(agent, "online", None);
+                            catch_up(agent, http, token).await;
+                        }
                         Some("MESSAGE_CREATE") => {
-                            on_message(agent, http, &event["d"], &mut gathering).await;
+                            on_message(agent, &event["d"], &mut gathering);
                         }
                         _ => {}
                     },
@@ -337,13 +424,71 @@ async fn gateway(agent: &Shared, http: &reqwest::Client, token: &str) -> Result<
     }
 }
 
-async fn on_message(
-    agent: &Shared,
-    http: &reqwest::Client,
-    message: &Value,
-    gathering: &mut Gathering,
-) {
-    let _ = http;
+fn last_message_file(data: &Path) -> PathBuf {
+    folder(data).join("last_message")
+}
+
+/// Notes the DM's message read last, by its Discord id, which grows.
+fn read_up_to(agent: &Shared, id: &str) {
+    let data = lock(agent).data.clone();
+    let file = last_message_file(&data);
+    let before = std::fs::read_to_string(&file)
+        .ok()
+        .and_then(|id| id.trim().parse::<u64>().ok());
+    if let Ok(id) = id.parse::<u64>()
+        && before.is_none_or(|before| id > before)
+    {
+        let _ = std::fs::write(file, id.to_string());
+    }
+}
+
+/// What was sent to the DM while the agent was off, read in order: from
+/// the last message it read, up to a day old.
+async fn catch_up(agent: &Shared, http: &reqwest::Client, token: &str) {
+    let (data, paired) = {
+        let agent = lock(agent);
+        (agent.data.clone(), agent.paired.clone())
+    };
+    let Some(paired) = paired else { return };
+    let Some(after) = std::fs::read_to_string(last_message_file(&data))
+        .ok()
+        .map(|id| id.trim().to_owned())
+        .filter(|id| !id.is_empty())
+    else {
+        return;
+    };
+    let url = format!(
+        "{API}/channels/{}/messages?after={after}&limit=50",
+        paired.channel
+    );
+    let Ok(response) = http
+        .get(url)
+        .header("Authorization", format!("Bot {token}"))
+        .send()
+        .await
+    else {
+        return;
+    };
+    let Ok(body) = response.text().await else {
+        return;
+    };
+    let Ok(Value::Array(mut messages)) = serde_json::from_str::<Value>(&body) else {
+        return;
+    };
+    // Discord gives the newest first.
+    messages.sort_by_key(|message| {
+        message["id"]
+            .as_str()
+            .and_then(|id| id.parse::<u64>().ok())
+            .unwrap_or(0)
+    });
+    let mut gathering = Gathering::late();
+    for message in &messages {
+        on_message(agent, message, &mut gathering);
+    }
+}
+
+fn on_message(agent: &Shared, message: &Value, gathering: &mut Gathering) {
     if message["author"]["bot"].as_bool() == Some(true) || !message["guild_id"].is_null() {
         return;
     }
@@ -378,6 +523,9 @@ async fn on_message(
                         text: reply,
                     });
                     drop(shared);
+                    if let Some(id) = message["id"].as_str() {
+                        read_up_to(agent, id);
+                    }
                     tell_state(agent, "online", None);
                     send_state(agent);
                 }
@@ -392,6 +540,9 @@ async fn on_message(
             }
         }
         Some(paired) if paired.peer == author && paired.channel == channel => {
+            if let Some(id) = message["id"].as_str() {
+                read_up_to(agent, id);
+            }
             if let Some(request) = gathering.take::<Request>(&paired, text) {
                 handle(agent, request);
             }
@@ -404,8 +555,13 @@ fn send(agent: &Agent, reply: Reply) {
     let _ = agent.outbox.send(Outgoing::Reply(reply));
 }
 
+fn problem(agent: &Agent, text: &str) {
+    send(agent, Reply::Problem { text: text.into() });
+}
+
 fn send_state(agent: &Shared) {
-    let agent = lock(agent);
+    let mut agent = lock(agent);
+    refresh_at_home(&mut agent);
     send(
         &agent,
         Reply::State {
@@ -425,72 +581,123 @@ fn computer_name(config: &Config) -> String {
         .unwrap_or_else(|_| "PC".into())
 }
 
+fn session_name(name: String, folder: &str) -> String {
+    if name.trim().is_empty() {
+        Path::new(folder).file_name().map_or_else(
+            || folder.to_owned(),
+            |name| name.to_string_lossy().into_owned(),
+        )
+    } else {
+        name.trim().to_owned()
+    }
+}
+
 fn handle(agent: &Shared, request: Request) {
     match request {
         Request::State => send_state(agent),
         Request::New { folder, name, mode } => {
             let mut shared = lock(agent);
             if !allowed(&shared.config, &folder) {
-                send(
-                    &shared,
-                    Reply::Problem {
-                        text: "That folder isn't allowed.".into(),
-                    },
-                );
+                problem(&shared, "That folder isn't allowed.");
                 return;
             }
             let session = Session {
                 id: format!("{:08x}", rand::random::<u32>()),
-                name: if name.trim().is_empty() {
-                    Path::new(&folder).file_name().map_or_else(
-                        || folder.clone(),
-                        |name| name.to_string_lossy().into_owned(),
-                    )
-                } else {
-                    name
-                },
+                name: session_name(name, &folder),
                 folder,
                 mode,
-                status: Status::Idle,
                 updated: now_ms(),
-                denied: Vec::new(),
-                claude: None,
+                ..Session::default()
             };
             shared.sessions.push(session.clone());
             save_sessions(&shared);
             send(&shared, Reply::Session { session });
         }
-        Request::Prompt { session, text } => start(agent, &session, text, false),
-        Request::Allow { session } => {
-            start(agent, &session, "Continúa: ya tienes permiso.".into(), true);
+        Request::Prompt { session, text } => prompt(agent, &session, text),
+        Request::Interrupt { session } => {
+            let mut shared = lock(agent);
+            if control(&mut shared, &session, json!({"subtype": "interrupt"})) {
+                add(
+                    &shared,
+                    &session,
+                    vec![Entry::Note {
+                        text: "Interrupted.".into(),
+                    }],
+                );
+                if let Some(live) = shared.live.get_mut(&session) {
+                    live.asks.clear();
+                }
+                change(&mut shared, &session, |found| found.asks.clear());
+            }
         }
         Request::Stop { session } => {
             let mut shared = lock(agent);
-            if let Some(mut child) = shared.running.remove(&session) {
-                let _ = child.start_kill();
+            if let Some(mut live) = shared.live.remove(&session) {
+                let _ = live.child.start_kill();
             }
-            if let Some(found) = shared.sessions.iter_mut().find(|found| found.id == session) {
+            change(&mut shared, &session, |found| {
                 found.status = Status::Stopped;
-                found.updated = now_ms();
-                let session = found.clone();
-                save_sessions(&shared);
-                send(&shared, Reply::Session { session });
-            }
+                found.live = false;
+                found.asks.clear();
+                found.doing = None;
+            });
         }
-        Request::History { session } => {
+        Request::Answer {
+            session,
+            ask,
+            allow,
+            always,
+        } => answer_ask(agent, &session, &ask, allow, always),
+        Request::Mode { session, mode } => {
             let mut shared = lock(agent);
-            let entries = history(&mut shared, &session).clone();
-            send(&shared, Reply::History { session, entries });
+            control(
+                &mut shared,
+                &session,
+                json!({"subtype": "set_permission_mode", "mode": mode.flag()}),
+            );
+            change(&mut shared, &session, |found| found.mode = mode);
+        }
+        Request::Model { session, model } => {
+            let mut shared = lock(agent);
+            if let Some(model) = &model {
+                control(
+                    &mut shared,
+                    &session,
+                    json!({"subtype": "set_model", "model": model}),
+                );
+            } else if let Some(mut live) = shared.live.remove(&session) {
+                // Claude Code's own choice comes back with a new start.
+                let _ = live.child.start_kill();
+                change(&mut shared, &session, |found| found.live = false);
+            }
+            change(&mut shared, &session, |found| found.model = model);
+        }
+        Request::History { session, skip } => {
+            let shared = lock(agent);
+            let Some(found) = shared.sessions.iter().find(|found| found.id == session) else {
+                return;
+            };
+            let entries = found
+                .claude
+                .as_deref()
+                .and_then(transcript_file)
+                .map(|file| transcript(&file).0)
+                .unwrap_or_default();
+            let (entries, more) = page(entries, skip as usize);
+            send(
+                &shared,
+                Reply::History {
+                    session,
+                    entries,
+                    older: skip > 0,
+                    more,
+                },
+            );
         }
         Request::Browse { path } => {
             let shared = lock(agent);
             if !allowed(&shared.config, &path) {
-                send(
-                    &shared,
-                    Reply::Problem {
-                        text: "That folder isn't allowed.".into(),
-                    },
-                );
+                problem(&shared, "That folder isn't allowed.");
                 return;
             }
             let folders = subfolders(Path::new(&path));
@@ -508,12 +715,7 @@ fn handle(agent: &Shared, request: Request) {
         } => {
             let mut shared = lock(agent);
             if !allowed(&shared.config, &folder) {
-                send(
-                    &shared,
-                    Reply::Problem {
-                        text: "That folder isn't allowed.".into(),
-                    },
-                );
+                problem(&shared, "That folder isn't allowed.");
                 return;
             }
             if let Some(found) = shared
@@ -525,39 +727,681 @@ fn handle(agent: &Shared, request: Request) {
                 send(&shared, Reply::Session { session });
                 return;
             }
+            let todos = transcript_file(&claude)
+                .map(|file| transcript(&file).1)
+                .unwrap_or_default();
             let session = Session {
                 id: format!("{:08x}", rand::random::<u32>()),
-                name: if name.trim().is_empty() {
-                    Path::new(&folder).file_name().map_or_else(
-                        || folder.clone(),
-                        |name| name.to_string_lossy().into_owned(),
-                    )
-                } else {
-                    name
-                },
+                name: session_name(name, &folder),
                 folder,
-                mode: super::Mode::Edit,
-                status: Status::Idle,
                 updated: now_ms(),
-                denied: Vec::new(),
                 claude: Some(claude),
+                todos,
+                ..Session::default()
             };
             shared.sessions.push(session.clone());
+            refresh_at_home(&mut shared);
             save_sessions(&shared);
-            send(&shared, Reply::Session { session });
+            if let Some(session) = shared.sessions.last().cloned() {
+                send(&shared, Reply::Session { session });
+            }
         }
         Request::Forget { session } => {
+            // Only the panel forgets it: Claude Code's own file stays.
             let mut shared = lock(agent);
-            if let Some(mut child) = shared.running.remove(&session) {
-                let _ = child.start_kill();
+            if let Some(mut live) = shared.live.remove(&session) {
+                let _ = live.child.start_kill();
             }
             shared.sessions.retain(|found| found.id != session);
-            shared.histories.remove(&session);
-            let _ = std::fs::remove_file(history_file(&shared.data, &session));
             save_sessions(&shared);
             send(&shared, Reply::Gone { session });
         }
+        Request::Changes { session } => {
+            let folder = lock(agent)
+                .sessions
+                .iter()
+                .find(|found| found.id == session)
+                .map(|found| found.folder.clone());
+            let Some(folder) = folder else { return };
+            let agent = agent.clone();
+            tokio::spawn(async move {
+                let text = changes(&folder).await;
+                send(&lock(&agent), Reply::Changes { session, text });
+            });
+        }
     }
+}
+
+/// The latest `PAGE` lines past the `skip` latest, and whether there are
+/// more before them.
+fn page(mut entries: Vec<Entry>, skip: usize) -> (Vec<Entry>, bool) {
+    let end = entries.len().saturating_sub(skip);
+    let start = end.saturating_sub(PAGE);
+    entries.truncate(end);
+    (entries.split_off(start), start > 0)
+}
+
+/// Changes one session, then saves and tells it.
+fn change(agent: &mut Agent, session: &str, apply: impl FnOnce(&mut Session)) {
+    if let Some(found) = agent.sessions.iter_mut().find(|found| found.id == session) {
+        apply(found);
+        found.updated = now_ms();
+        let session = found.clone();
+        save_sessions(agent);
+        send(agent, Reply::Session { session });
+    }
+}
+
+/// Lines added to a session's conversation, sent on.
+fn add(agent: &Agent, session: &str, entries: Vec<Entry>) {
+    if !entries.is_empty() {
+        send(
+            agent,
+            Reply::Entries {
+                session: session.to_owned(),
+                entries,
+            },
+        );
+    }
+}
+
+/// Sends a control request to a session's running Claude Code; false when
+/// none runs.
+fn control(agent: &mut Agent, session: &str, request: Value) -> bool {
+    let Some(live) = agent.live.get_mut(session) else {
+        return false;
+    };
+    live.last = Instant::now();
+    let line = json!({
+        "type": "control_request",
+        "request_id": format!("df-{:08x}", rand::random::<u32>()),
+        "request": request,
+    });
+    live.input.send(line.to_string()).is_ok()
+}
+
+/// An instruction for a session: to its running Claude Code, which takes
+/// it at once even mid-task, or one started for it.
+fn prompt(agent: &Shared, session: &str, text: String) {
+    let mut shared = lock(agent);
+    let Some(found) = shared
+        .sessions
+        .iter()
+        .find(|found| found.id == session)
+        .cloned()
+    else {
+        problem(&shared, "That session is gone.");
+        return;
+    };
+    if !allowed(&shared.config, &found.folder) {
+        problem(&shared, "That folder isn't allowed any more.");
+        return;
+    }
+    // Gone on with at the computer since: started again, to read it all.
+    let file = found.claude.as_deref().and_then(transcript_file);
+    if let Some(live) = shared.live.get(session)
+        && live.turn.is_none()
+        && live.asks.is_empty()
+        && let (Some(size), Some(file)) = (live.size, &file)
+        && file_size(file) != Some(size)
+        && let Some(mut live) = shared.live.remove(session)
+    {
+        let _ = live.child.start_kill();
+    }
+    if !shared.live.contains_key(session)
+        && let Err(error) = start(agent, &mut shared, &found)
+    {
+        add(
+            &shared,
+            session,
+            vec![Entry::Error {
+                text: format!("{error:#}"),
+            }],
+        );
+        change(&mut shared, session, |found| found.status = Status::Failed);
+        return;
+    }
+    let line = json!({
+        "type": "user",
+        "message": {"role": "user", "content": text},
+    });
+    if let Some(live) = shared.live.get_mut(session) {
+        live.last = Instant::now();
+        live.turn.get_or_insert_with(Instant::now);
+        let _ = live.input.send(line.to_string());
+    }
+    add(&shared, session, vec![Entry::You { text }]);
+    change(&mut shared, session, |found| {
+        found.live = true;
+        found.at_home = false;
+        if found.status != Status::Blocked {
+            found.status = Status::Working;
+        }
+    });
+}
+
+/// Answers what a session asked to be allowed.
+fn answer_ask(agent: &Shared, session: &str, ask: &str, allow: bool, always: bool) {
+    let mut shared = lock(agent);
+    let Some(live) = shared.live.get_mut(session) else {
+        change(&mut shared, session, |found| found.asks.clear());
+        return;
+    };
+    let Some((input, rules)) = live.asks.remove(ask) else {
+        return;
+    };
+    live.last = Instant::now();
+    let mut response = if allow {
+        json!({"behavior": "allow", "updatedInput": input})
+    } else {
+        json!({"behavior": "deny", "message": "The person refused this from DiscFast."})
+    };
+    if allow && always && rules.is_array() {
+        response["updatedPermissions"] = rules;
+    }
+    let line = json!({
+        "type": "control_response",
+        "response": {"subtype": "success", "request_id": ask, "response": response},
+    });
+    let _ = live.input.send(line.to_string());
+    let waiting = !live.asks.is_empty();
+    change(&mut shared, session, |found| {
+        found.asks.retain(|found| found.id != ask);
+        if !waiting {
+            found.status = Status::Working;
+        }
+    });
+}
+
+/// Starts a session's Claude Code, resumed from its file when it has one.
+fn start(agent: &Shared, shared: &mut Agent, found: &Session) -> Result<()> {
+    let mut command = claude_command()?;
+    command
+        .args(["-p", "--input-format", "stream-json"])
+        .args(["--output-format", "stream-json", "--verbose"])
+        .args(["--permission-prompt-tool", "stdio"])
+        .args(["--permission-mode", found.mode.flag()]);
+    if let Some(claude) = &found.claude {
+        command.args(["--resume", claude]);
+    }
+    if let Some(model) = &found.model {
+        command.args(["--model", model]);
+    }
+    command
+        .current_dir(&found.folder)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .kill_on_drop(true);
+    #[cfg(windows)]
+    command.creation_flags(NO_WINDOW);
+    let mut child = command.spawn().context("Claude Code didn't start")?;
+    let (Some(stdin), Some(stdout), Some(stderr)) =
+        (child.stdin.take(), child.stdout.take(), child.stderr.take())
+    else {
+        return Err(anyhow!("Claude Code didn't start"));
+    };
+    shared.started += 1;
+    let generation = shared.started;
+    let (input, mut lines) = mpsc::unbounded_channel::<String>();
+    tokio::spawn(async move {
+        let mut stdin = stdin;
+        while let Some(line) = lines.recv().await {
+            if stdin.write_all(line.as_bytes()).await.is_err()
+                || stdin.write_all(b"\n").await.is_err()
+                || stdin.flush().await.is_err()
+            {
+                return;
+            }
+        }
+    });
+    let errors = Arc::new(Mutex::new(VecDeque::new()));
+    tokio::spawn({
+        let errors = errors.clone();
+        async move {
+            let mut lines = BufReader::new(stderr).lines();
+            while let Ok(Some(line)) = lines.next_line().await {
+                let mut errors = errors
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                errors.push_back(line);
+                if errors.len() > 5 {
+                    errors.pop_front();
+                }
+            }
+        }
+    });
+    shared.live.insert(
+        found.id.clone(),
+        Live {
+            child,
+            input,
+            generation,
+            last: Instant::now(),
+            turn: None,
+            asks: HashMap::new(),
+            size: None,
+            errors,
+        },
+    );
+    let agent = agent.clone();
+    let session = found.id.clone();
+    tokio::spawn(async move {
+        let mut lines = BufReader::new(stdout).lines();
+        while let Ok(Some(line)) = lines.next_line().await {
+            if let Ok(event) = serde_json::from_str::<Value>(&line) {
+                on_event(&agent, &session, generation, &event);
+            }
+        }
+        ended(&agent, &session, generation);
+    });
+    Ok(())
+}
+
+/// A session's Claude Code ended, by itself or stopped.
+fn ended(agent: &Shared, session: &str, generation: u64) {
+    let mut shared = lock(agent);
+    let Some(live) = shared
+        .live
+        .get(session)
+        .filter(|live| live.generation == generation)
+    else {
+        return;
+    };
+    let working = live.turn.is_some();
+    let why = live
+        .errors
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .iter()
+        .cloned()
+        .collect::<Vec<_>>()
+        .join("\n");
+    shared.live.remove(session);
+    if working {
+        let text = if why.trim().is_empty() {
+            "Claude Code stopped.".to_owned()
+        } else {
+            why
+        };
+        add(&shared, session, vec![Entry::Error { text }]);
+    }
+    change(&mut shared, session, |found| {
+        found.live = false;
+        found.asks.clear();
+        found.doing = None;
+        if working {
+            found.status = Status::Failed;
+        }
+    });
+}
+
+/// One line of a session's Claude Code.
+fn on_event(agent: &Shared, session: &str, generation: u64, event: &Value) {
+    let mut shared = lock(agent);
+    let Some(live) = shared
+        .live
+        .get_mut(session)
+        .filter(|live| live.generation == generation)
+    else {
+        return;
+    };
+    live.last = Instant::now();
+    match event["type"].as_str() {
+        Some("system") => {
+            if let Some(claude) = event["session_id"].as_str().map(str::to_owned) {
+                change(&mut shared, session, |found| found.claude = Some(claude));
+            }
+        }
+        Some("assistant") => {
+            live.turn.get_or_insert_with(Instant::now);
+            let parts = event["message"]["content"].as_array().cloned();
+            let entries = assistant_entries(parts.as_deref().unwrap_or_default(), OUTPUT);
+            let usage = &event["message"]["usage"];
+            let context = [
+                "input_tokens",
+                "cache_creation_input_tokens",
+                "cache_read_input_tokens",
+            ]
+            .iter()
+            .filter_map(|key| usage[*key].as_u64())
+            .sum::<u64>();
+            let todos = parts
+                .as_deref()
+                .unwrap_or_default()
+                .iter()
+                .rev()
+                .find(|part| part["name"] == "TodoWrite")
+                .map(|part| todos(&part["input"]));
+            let doing = entries.iter().rev().find_map(|entry| match entry {
+                Entry::Tool { name, detail, .. } => Some(format!("{name} · {detail}")),
+                _ => None,
+            });
+            add(&shared, session, entries);
+            change(&mut shared, session, |found| {
+                if found.status != Status::Blocked {
+                    found.status = Status::Working;
+                }
+                if context > 0 {
+                    found.context = context;
+                }
+                if let Some(todos) = todos {
+                    found.todos = todos;
+                }
+                if doing.is_some() {
+                    found.doing = doing;
+                }
+            });
+        }
+        Some("user") => {
+            let parts = event["message"]["content"].as_array().cloned();
+            let entries = outputs(parts.as_deref().unwrap_or_default(), OUTPUT);
+            add(&shared, session, entries);
+        }
+        Some("result") => {
+            let seconds = live.turn.take().map_or(0, |turn| turn.elapsed().as_secs());
+            let file = event["session_id"]
+                .as_str()
+                .and_then(transcript_file)
+                .and_then(|file| file_size(&file));
+            live.size = file;
+            let waiting = !live.asks.is_empty();
+            let mut entries = Vec::new();
+            let subtype = event["subtype"].as_str().unwrap_or_default();
+            if event["is_error"].as_bool() == Some(true) && subtype != "error_during_execution" {
+                let text = event["result"]
+                    .as_str()
+                    .map_or_else(|| subtype.replace('_', " "), str::to_owned);
+                entries.push(Entry::Error { text });
+            }
+            entries.push(Entry::Done { seconds });
+            add(&shared, session, entries);
+            change(&mut shared, session, |found| {
+                found.doing = None;
+                if !waiting {
+                    found.status = Status::Idle;
+                }
+            });
+        }
+        Some("control_request") if event["request"]["subtype"] == "can_use_tool" => {
+            let Some(id) = event["request_id"].as_str().map(str::to_owned) else {
+                return;
+            };
+            let request = &event["request"];
+            let tool = request["tool_name"].as_str().unwrap_or("tool").to_owned();
+            let input = request["input"].clone();
+            live.asks.insert(
+                id.clone(),
+                (input.clone(), request["permission_suggestions"].clone()),
+            );
+            let ask = Ask {
+                id,
+                detail: tool_detail(&input),
+                body: tool_body(&tool, &input, OUTPUT),
+                tool,
+            };
+            change(&mut shared, session, |found| {
+                found.asks.push(ask);
+                found.status = Status::Blocked;
+            });
+        }
+        Some("control_request") => {
+            // Anything else it asks, such as a hook's callback, it's told
+            // isn't here.
+            if let Some(id) = event["request_id"].as_str() {
+                let line = json!({
+                    "type": "control_response",
+                    "response": {"subtype": "error", "request_id": id, "error": "not supported"},
+                });
+                let _ = live.input.send(line.to_string());
+            }
+        }
+        _ => {}
+    }
+}
+
+/// What Claude said, and the tools it used, from a message's parts.
+fn assistant_entries(parts: &[Value], cut: usize) -> Vec<Entry> {
+    parts
+        .iter()
+        .filter_map(|part| match part["type"].as_str() {
+            Some("text") => part["text"]
+                .as_str()
+                .filter(|text| !text.trim().is_empty())
+                .map(|text| Entry::Text {
+                    text: text.to_owned(),
+                }),
+            Some("tool_use") => {
+                let name = part["name"].as_str().unwrap_or("tool").to_owned();
+                Some(Entry::Tool {
+                    id: part["id"].as_str().unwrap_or_default().to_owned(),
+                    detail: tool_detail(&part["input"]),
+                    body: tool_body(&name, &part["input"], cut),
+                    name,
+                })
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// What tools gave back, from a user message's parts.
+fn outputs(parts: &[Value], cut: usize) -> Vec<Entry> {
+    parts
+        .iter()
+        .filter(|part| part["type"] == "tool_result")
+        .map(|part| {
+            let text = match &part["content"] {
+                Value::String(text) => text.clone(),
+                Value::Array(pieces) => pieces
+                    .iter()
+                    .filter_map(|piece| piece["text"].as_str())
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+                _ => String::new(),
+            };
+            Entry::Output {
+                id: part["tool_use_id"].as_str().unwrap_or_default().to_owned(),
+                text: clip(&text, cut),
+                failed: part["is_error"].as_bool() == Some(true),
+            }
+        })
+        .collect()
+}
+
+/// A task list as TodoWrite gave it.
+fn todos(input: &Value) -> Vec<Todo> {
+    input["todos"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|todo| {
+            Some(Todo {
+                text: todo["content"].as_str()?.to_owned(),
+                state: todo["status"].as_str().unwrap_or("pending").to_owned(),
+            })
+        })
+        .collect()
+}
+
+/// At most `cut` characters of `text`, marked when cut.
+fn clip(text: &str, cut: usize) -> String {
+    let text = text.trim_end();
+    if text.chars().count() <= cut {
+        return text.to_owned();
+    }
+    let mut short: String = text.chars().take(cut).collect();
+    short.push_str("\n…");
+    short
+}
+
+/// Where Claude Code keeps a session: `~/.claude/projects/<folder>/<id>.jsonl`.
+fn transcript_file(claude: &str) -> Option<PathBuf> {
+    if claude.is_empty()
+        || !claude
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    {
+        return None;
+    }
+    let projects = claude_home()?.join("projects");
+    std::fs::read_dir(projects)
+        .ok()?
+        .flatten()
+        .map(|project| project.path().join(format!("{claude}.jsonl")))
+        .find(|file| file.is_file())
+}
+
+fn claude_home() -> Option<PathBuf> {
+    std::env::var_os("USERPROFILE")
+        .or_else(|| std::env::var_os("HOME"))
+        .map(|home| PathBuf::from(home).join(".claude"))
+}
+
+fn file_size(file: &Path) -> Option<u64> {
+    std::fs::metadata(file).ok().map(|meta| meta.len())
+}
+
+/// A session's conversation as Claude Code wrote it, and its last task
+/// list: what the person asked, what Claude said, the tools it used and
+/// what they gave back. Side tasks' lines and what Claude Code writes for
+/// itself are left out.
+fn transcript(file: &Path) -> (Vec<Entry>, Vec<Todo>) {
+    use std::io::BufRead;
+    let mut entries = Vec::new();
+    let mut last_todos = Vec::new();
+    let Ok(opened) = std::fs::File::open(file) else {
+        return (entries, last_todos);
+    };
+    for line in std::io::BufReader::new(opened)
+        .lines()
+        .map_while(Result::ok)
+    {
+        let Ok(event) = serde_json::from_str::<Value>(&line) else {
+            continue;
+        };
+        if event["isSidechain"] == true || event["isMeta"] == true {
+            continue;
+        }
+        let content = &event["message"]["content"];
+        match event["type"].as_str() {
+            Some("user") => match content {
+                Value::String(text) if !text.trim_start().starts_with('<') => {
+                    entries.push(Entry::You { text: text.clone() });
+                }
+                Value::Array(parts) => {
+                    entries.extend(outputs(parts, OUTPUT_IN_HISTORY));
+                    for part in parts {
+                        if let Some(text) = part["text"].as_str()
+                            && part["type"] == "text"
+                            && !text.trim_start().starts_with('<')
+                        {
+                            entries.push(Entry::You {
+                                text: text.to_owned(),
+                            });
+                        }
+                    }
+                }
+                _ => {}
+            },
+            Some("assistant") => {
+                let parts = content.as_array().map(Vec::as_slice).unwrap_or_default();
+                entries.extend(assistant_entries(parts, OUTPUT_IN_HISTORY));
+                if let Some(todo) = parts.iter().rev().find(|part| part["name"] == "TodoWrite") {
+                    last_todos = todos(&todo["input"]);
+                }
+            }
+            _ => {}
+        }
+    }
+    (entries, last_todos)
+}
+
+/// Whether someone at the computer is using each session, by its file
+/// changing with none of the agent's Claude Codes at work on it.
+fn refresh_at_home(agent: &mut Agent) -> Vec<Session> {
+    let now = SystemTime::now();
+    let mut changed = Vec::new();
+    for session in &mut agent.sessions {
+        let Some(file) = session.claude.as_deref().and_then(transcript_file) else {
+            continue;
+        };
+        let at_home = match agent.live.get(&session.id) {
+            Some(live) => {
+                live.turn.is_none()
+                    && live.asks.is_empty()
+                    && live.size.is_some()
+                    && file_size(&file) != live.size
+            }
+            None => std::fs::metadata(&file)
+                .and_then(|meta| meta.modified())
+                .ok()
+                .and_then(|modified| now.duration_since(modified).ok())
+                .is_some_and(|since| since < AT_HOME),
+        };
+        if session.at_home != at_home {
+            session.at_home = at_home;
+            changed.push(session.clone());
+        }
+    }
+    changed
+}
+
+/// Every while: tells which sessions are in use at the computer, and ends
+/// the Claude Codes left idle, to give their memory back.
+async fn keeper(agent: Shared) {
+    let mut every = tokio::time::interval(Duration::from_secs(20));
+    loop {
+        every.tick().await;
+        let mut shared = lock(&agent);
+        let idle: Vec<String> = shared
+            .live
+            .iter()
+            .filter(|(_, live)| {
+                live.turn.is_none() && live.asks.is_empty() && live.last.elapsed() > IDLE
+            })
+            .map(|(session, _)| session.clone())
+            .collect();
+        for session in idle {
+            if let Some(mut live) = shared.live.remove(&session) {
+                let _ = live.child.start_kill();
+            }
+            change(&mut shared, &session, |found| found.live = false);
+        }
+        for session in refresh_at_home(&mut shared) {
+            send(&shared, Reply::Session { session });
+        }
+    }
+}
+
+/// What changed in a folder, as git sees it: the files and how much.
+async fn changes(folder: &str) -> String {
+    let run = |args: &'static [&'static str]| {
+        let mut command = tokio::process::Command::new("git");
+        command
+            .arg("-C")
+            .arg(folder)
+            .args(args)
+            .stdin(std::process::Stdio::null())
+            .kill_on_drop(true);
+        #[cfg(windows)]
+        command.creation_flags(NO_WINDOW);
+        async move {
+            let output = tokio::time::timeout(Duration::from_secs(20), command.output())
+                .await
+                .ok()?
+                .ok()?;
+            output
+                .status
+                .success()
+                .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
+        }
+    };
+    let Some(status) = run(&["status", "--short", "--branch"]).await else {
+        return "This folder isn't a git repository.".into();
+    };
+    let stat = run(&["diff", "HEAD", "--stat"]).await.unwrap_or_default();
+    clip(&format!("{status}\n{stat}"), 6_000)
 }
 
 /// The computer's own Claude Code sessions, newest first, in allowed
@@ -567,11 +1411,10 @@ fn handle(agent: &Shared, request: Request) {
 fn recent_sessions(config: &Config) -> Vec<Recent> {
     const LOOKED_AT: usize = 40;
     const LISTED: usize = 15;
-    let Some(home) = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")) else {
+    let Some(projects) = claude_home().map(|home| home.join("projects")) else {
         return Vec::new();
     };
-    let projects = PathBuf::from(home).join(".claude").join("projects");
-    let mut files: Vec<(std::time::SystemTime, PathBuf)> = std::fs::read_dir(&projects)
+    let mut files: Vec<(SystemTime, PathBuf)> = std::fs::read_dir(&projects)
         .into_iter()
         .flatten()
         .flatten()
@@ -665,49 +1508,6 @@ fn allowed(config: &Config, folder: &str) -> bool {
             .any(|part| part == std::path::Component::ParentDir)
 }
 
-fn history<'a>(agent: &'a mut Agent, session: &str) -> &'a mut Vec<Entry> {
-    let data = agent.data.clone();
-    agent
-        .histories
-        .entry(session.to_owned())
-        .or_insert_with(|| {
-            std::fs::read(history_file(&data, session))
-                .ok()
-                .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-                .unwrap_or_default()
-        })
-}
-
-fn history_file(data: &Path, session: &str) -> PathBuf {
-    folder(data).join("history").join(format!("{session}.json"))
-}
-
-/// Lines added to a session: kept, written down and sent.
-fn add(agent: &mut Agent, session: &str, entries: Vec<Entry>) {
-    if entries.is_empty() {
-        return;
-    }
-    let data = agent.data.clone();
-    let lines = history(agent, session);
-    lines.extend(entries.iter().cloned());
-    if lines.len() > KEPT {
-        let over = lines.len() - KEPT;
-        lines.drain(..over);
-    }
-    let _ = std::fs::create_dir_all(folder(&data).join("history"));
-    let _ = std::fs::write(
-        history_file(&data, session),
-        serde_json::to_vec(&lines).unwrap_or_default(),
-    );
-    send(
-        agent,
-        Reply::Entries {
-            session: session.to_owned(),
-            entries,
-        },
-    );
-}
-
 fn read_sessions(data: &Path) -> Vec<Session> {
     std::fs::read(folder(data).join("sessions.json"))
         .ok()
@@ -721,222 +1521,6 @@ fn save_sessions(agent: &Agent) {
         folder(&agent.data).join("sessions.json"),
         serde_json::to_vec_pretty(&agent.sessions).unwrap_or_default(),
     );
-}
-
-fn set_status(
-    agent: &mut Agent,
-    session: &str,
-    status: Status,
-    denied: Vec<String>,
-    claude: Option<String>,
-) {
-    if let Some(found) = agent.sessions.iter_mut().find(|found| found.id == session) {
-        found.status = status;
-        found.updated = now_ms();
-        found.denied = denied;
-        if claude.is_some() {
-            found.claude = claude;
-        }
-        let session = found.clone();
-        save_sessions(agent);
-        send(agent, Reply::Session { session });
-    }
-}
-
-/// One Claude Code run in a session: `text` as its instruction, resumed
-/// from its last; with `allow`, what it was refused allowed from now on.
-fn start(agent: &Shared, session: &str, text: String, allow: bool) {
-    let mut shared = lock(agent);
-    let Some(found) = shared
-        .sessions
-        .iter()
-        .find(|found| found.id == session)
-        .cloned()
-    else {
-        send(
-            &shared,
-            Reply::Problem {
-                text: "That session is gone.".into(),
-            },
-        );
-        return;
-    };
-    if shared.running.contains_key(session) {
-        send(
-            &shared,
-            Reply::Problem {
-                text: "It's still working.".into(),
-            },
-        );
-        return;
-    }
-    if !allowed(&shared.config, &found.folder) {
-        send(
-            &shared,
-            Reply::Problem {
-                text: "That folder isn't allowed any more.".into(),
-            },
-        );
-        return;
-    }
-    if allow {
-        let denied = found.denied.clone();
-        shared
-            .allowed
-            .entry(session.to_owned())
-            .or_default()
-            .extend(denied);
-    }
-    let tools = shared.allowed.get(session).cloned().unwrap_or_default();
-    let mut command = match claude_command() {
-        Ok(command) => command,
-        Err(error) => {
-            add(
-                &mut shared,
-                session,
-                vec![Entry::Error {
-                    text: format!("{error:#}"),
-                }],
-            );
-            set_status(&mut shared, session, Status::Failed, Vec::new(), None);
-            return;
-        }
-    };
-    command
-        .arg("-p")
-        .arg(&text)
-        .args(["--output-format", "stream-json", "--verbose"])
-        .args(["--permission-mode", found.mode.flag()]);
-    if let Some(claude) = &found.claude {
-        command.args(["--resume", claude]);
-    }
-    if !tools.is_empty() {
-        command.arg("--allowedTools").arg(tools.join(","));
-    }
-    command
-        .current_dir(&found.folder)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .kill_on_drop(true);
-    #[cfg(windows)]
-    command.creation_flags(0x0800_0000);
-    let mut child = match command.spawn() {
-        Ok(child) => child,
-        Err(error) => {
-            add(
-                &mut shared,
-                session,
-                vec![Entry::Error {
-                    text: format!("Claude Code didn't start: {error}"),
-                }],
-            );
-            set_status(&mut shared, session, Status::Failed, Vec::new(), None);
-            return;
-        }
-    };
-    let stdout = child.stdout.take();
-    shared.running.insert(session.to_owned(), child);
-    if !allow {
-        add(&mut shared, session, vec![Entry::You { text }]);
-    }
-    set_status(&mut shared, session, Status::Working, Vec::new(), None);
-    drop(shared);
-    let agent = agent.clone();
-    let session = session.to_owned();
-    tokio::spawn(async move {
-        let started = std::time::Instant::now();
-        let mut outcome = (Status::Idle, Vec::new(), None::<String>);
-        if let Some(stdout) = stdout {
-            let mut lines = BufReader::new(stdout).lines();
-            while let Ok(Some(line)) = lines.next_line().await {
-                let Ok(event) = serde_json::from_str::<Value>(&line) else {
-                    continue;
-                };
-                let (entries, claude, ended) = read_event(&event);
-                let mut shared = lock(&agent);
-                if let Some(claude) = claude.clone() {
-                    if let Some(found) =
-                        shared.sessions.iter_mut().find(|found| found.id == session)
-                    {
-                        found.claude = Some(claude.clone());
-                    }
-                    outcome.2 = Some(claude);
-                }
-                add(&mut shared, &session, entries);
-                if let Some(ended) = ended {
-                    outcome.0 = ended.0;
-                    outcome.1 = ended.1;
-                }
-            }
-        }
-        let mut shared = lock(&agent);
-        let stopped = shared.running.remove(&session).is_none();
-        let seconds = started.elapsed().as_secs();
-        if stopped {
-            return;
-        }
-        add(&mut shared, &session, vec![Entry::Done { seconds }]);
-        let (status, denied, claude) = outcome;
-        set_status(&mut shared, &session, status, denied, claude);
-    });
-}
-
-/// What one line of `stream-json` adds: lines of the conversation, Claude
-/// Code's session id, and how the run ended, once it has.
-fn read_event(event: &Value) -> (Vec<Entry>, Option<String>, Option<(Status, Vec<String>)>) {
-    let claude = event["session_id"].as_str().map(str::to_owned);
-    match event["type"].as_str() {
-        Some("assistant") => {
-            let entries = event["message"]["content"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(|part| match part["type"].as_str() {
-                    Some("text") => part["text"]
-                        .as_str()
-                        .filter(|text| !text.trim().is_empty())
-                        .map(|text| Entry::Text {
-                            text: text.to_owned(),
-                        }),
-                    Some("tool_use") => Some(Entry::Tool {
-                        name: part["name"].as_str().unwrap_or("tool").to_owned(),
-                        detail: tool_detail(&part["input"]),
-                    }),
-                    _ => None,
-                })
-                .collect();
-            (entries, claude, None)
-        }
-        Some("result") => {
-            let mut denied: Vec<String> = event["permission_denials"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(|denial| denial["tool_name"].as_str().map(str::to_owned))
-                .collect();
-            denied.sort();
-            denied.dedup();
-            let mut entries = Vec::new();
-            let status = if !denied.is_empty() {
-                entries.push(Entry::Denied {
-                    tools: denied.clone(),
-                });
-                Status::Blocked
-            } else if event["is_error"].as_bool() == Some(true) {
-                if let Some(text) = event["result"].as_str() {
-                    entries.push(Entry::Error {
-                        text: text.to_owned(),
-                    });
-                }
-                Status::Failed
-            } else {
-                Status::Idle
-            };
-            (entries, claude, Some((status, denied)))
-        }
-        _ => (Vec::new(), claude, None),
-    }
 }
 
 /// A tool's input in a line: its command, file, pattern or description.
@@ -959,6 +1543,39 @@ fn tool_detail(input: &Value) -> String {
         short.push('…');
     }
     short
+}
+
+/// The whole of what a tool was given, as the person would check it: the
+/// command, an edit's lines before and after, a new file's start.
+fn tool_body(tool: &str, input: &Value, cut: usize) -> String {
+    let text = |key: &str| input[key].as_str().unwrap_or_default();
+    let body = match tool {
+        "Bash" | "PowerShell" => text("command").to_owned(),
+        "Edit" => {
+            let lines = |prefix: &str, text: &str| {
+                text.lines()
+                    .map(|line| format!("{prefix} {line}"))
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            };
+            format!(
+                "{}\n{}\n{}",
+                text("file_path"),
+                lines("-", text("old_string")),
+                lines("+", text("new_string"))
+            )
+        }
+        "Write" => format!("{}\n{}", text("file_path"), text("content")),
+        "Read" | "Glob" | "Grep" | "WebFetch" | "WebSearch" => String::new(),
+        _ => {
+            if input.as_object().is_some_and(|fields| fields.is_empty()) {
+                String::new()
+            } else {
+                serde_json::to_string_pretty(input).unwrap_or_default()
+            }
+        }
+    };
+    clip(&body, cut)
 }
 
 /// How to start Claude Code here: its own `claude` program, or, for an npm
@@ -1040,26 +1657,7 @@ async fn sender(
         let (channel, texts) = match next {
             Outgoing::Raw { channel, text } => (channel, vec![text]),
             Outgoing::Reply(reply) => {
-                // The lines for one session waiting behind it go with it.
-                let reply = match reply {
-                    Reply::Entries {
-                        session,
-                        mut entries,
-                    } => {
-                        while let Some(Outgoing::Reply(Reply::Entries { session: next, .. })) =
-                            queue.front()
-                            && *next == session
-                        {
-                            if let Some(Outgoing::Reply(Reply::Entries { entries: more, .. })) =
-                                queue.pop_front()
-                            {
-                                entries.extend(more);
-                            }
-                        }
-                        Reply::Entries { session, entries }
-                    }
-                    other => other,
-                };
+                let reply = gather(reply, &mut queue);
                 let Some(paired) = lock(&agent).paired.clone() else {
                     continue;
                 };
@@ -1070,6 +1668,40 @@ async fn sender(
             post(&http, &token, &channel, &text).await;
             tokio::time::sleep(PACE).await;
         }
+    }
+}
+
+/// A reply with what waits behind it that it stands for: the lines for one
+/// session join, and a session's later state replaces its earlier.
+fn gather(reply: Reply, queue: &mut VecDeque<Outgoing>) -> Reply {
+    match reply {
+        Reply::Entries {
+            session,
+            mut entries,
+        } => {
+            while let Some(Outgoing::Reply(Reply::Entries { session: next, .. })) = queue.front()
+                && *next == session
+            {
+                if let Some(Outgoing::Reply(Reply::Entries { entries: more, .. })) =
+                    queue.pop_front()
+                {
+                    entries.extend(more);
+                }
+            }
+            Reply::Entries { session, entries }
+        }
+        Reply::Session { mut session } => {
+            // Only the latest of a session's states matters.
+            queue.retain(|waiting| match waiting {
+                Outgoing::Reply(Reply::Session { session: later }) if later.id == session.id => {
+                    session = later.clone();
+                    false
+                }
+                _ => true,
+            });
+            Reply::Session { session }
+        }
+        other => other,
     }
 }
 
@@ -1111,40 +1743,113 @@ mod tests {
     use super::*;
     use crate::remote::Mode;
 
-    /// Claude Code for real, in a scratch folder and read only, to check
-    /// what `stream-json` says: `cargo test -p yapfast-discord real_claude -- --ignored`.
+    /// Claude Code for real, in a scratch folder, kept running: an
+    /// instruction, a second one sent while it works, and what it asks to be
+    /// allowed: `cargo test -p yapfast-discord real_claude -- --ignored --nocapture`.
     #[test]
     #[ignore = "runs Claude Code"]
-    fn real_claude_streams_json() {
+    fn real_claude_runs_live() {
         let runtime = tokio::runtime::Runtime::new().unwrap();
         runtime.block_on(async {
             let folder = tempfile::tempdir().unwrap();
-            let mut command = claude_command().expect("Claude Code installed");
-            command
-                .arg("-p")
-                .arg("Reply with just the word hola.")
-                .args(["--output-format", "stream-json", "--verbose"])
-                .args(["--permission-mode", Mode::Plan.flag()])
-                .current_dir(folder.path())
-                .stdin(std::process::Stdio::null())
-                .stdout(std::process::Stdio::piped());
-            let output = command.output().await.expect("ran");
-            let mut texts = Vec::new();
-            let mut session = None;
-            let mut ended = None;
-            for line in String::from_utf8_lossy(&output.stdout).lines() {
-                let Ok(event) = serde_json::from_str::<Value>(line) else {
-                    continue;
+            let (outbox, mut out) = mpsc::unbounded_channel();
+            let agent: Shared = Arc::new(Mutex::new(Agent {
+                data: folder.path().to_owned(),
+                config: Config {
+                    computer: "test".into(),
+                    folders: vec![folder.path().to_string_lossy().into_owned()],
+                },
+                sessions: vec![Session {
+                    id: "s1".into(),
+                    name: "test".into(),
+                    folder: folder.path().to_string_lossy().into_owned(),
+                    mode: Mode::Ask,
+                    model: Some("haiku".into()),
+                    ..Session::default()
+                }],
+                live: HashMap::new(),
+                paired: None,
+                digits: String::new(),
+                bot: String::new(),
+                outbox,
+                started: 0,
+            }));
+            handle(
+                &agent,
+                Request::Prompt {
+                    session: "s1".into(),
+                    text: "Create the file hola.txt with the word hola, using the Write tool."
+                        .into(),
+                },
+            );
+            let mut asked = false;
+            let mut second = false;
+            let mut done = 0;
+            let deadline = Instant::now() + Duration::from_secs(150);
+            while Instant::now() < deadline && done < 2 {
+                let Ok(Some(Outgoing::Reply(reply))) =
+                    tokio::time::timeout(Duration::from_secs(60), out.recv()).await
+                else {
+                    break;
                 };
-                let (entries, claude, end) = read_event(&event);
-                texts.extend(entries);
-                session = claude.or(session);
-                ended = end.or(ended);
+                match &reply {
+                    Reply::Session { session } => {
+                        if let Some(ask) = session.asks.first()
+                            && !asked
+                        {
+                            println!("asked: {} {} |{}|", ask.tool, ask.detail, ask.body);
+                            asked = true;
+                            handle(
+                                &agent,
+                                Request::Answer {
+                                    session: "s1".into(),
+                                    ask: ask.id.clone(),
+                                    allow: true,
+                                    always: false,
+                                },
+                            );
+                        }
+                        if session.status == Status::Working && !second {
+                            second = true;
+                            handle(
+                                &agent,
+                                Request::Prompt {
+                                    session: "s1".into(),
+                                    text: "Then say the word MANZANA.".into(),
+                                },
+                            );
+                        }
+                    }
+                    Reply::Entries { entries, .. } => {
+                        for entry in entries {
+                            println!("{entry:?}");
+                            if matches!(entry, Entry::Done { .. }) {
+                                done += 1;
+                            }
+                        }
+                    }
+                    other => println!("{other:?}"),
+                }
             }
-            println!("{texts:?} {session:?} {ended:?}");
-            assert!(session.is_some(), "a session id");
-            assert_eq!(ended.map(|end| end.0), Some(Status::Idle));
-            assert!(texts.iter().any(|entry| matches!(entry, Entry::Text { text } if text.to_lowercase().contains("hola"))));
+            assert!(asked, "it asked to write the file");
+            assert_eq!(
+                std::fs::read_to_string(folder.path().join("hola.txt"))
+                    .unwrap()
+                    .trim(),
+                "hola"
+            );
+            let claude = lock(&agent).sessions[0].claude.clone().expect("an id");
+            let file = transcript_file(&claude).expect("Claude Code's file");
+            let (entries, _) = transcript(&file);
+            println!("{} lines in its file", entries.len());
+            assert!(
+                entries
+                    .iter()
+                    .any(|entry| matches!(entry, Entry::Tool { name, .. } if name == "Write"))
+            );
+            if let Some(mut live) = lock(&agent).live.remove("s1") {
+                let _ = live.child.start_kill();
+            }
         });
     }
 
@@ -1173,6 +1878,11 @@ mod tests {
             println!("{} | {} | {}", recent.claude, recent.folder, recent.first);
         }
         assert!(!found.is_empty());
+        let file = transcript_file(&found[0].claude).unwrap();
+        let (entries, todos) = transcript(&file);
+        println!("{} lines, {} todos", entries.len(), todos.len());
+        let (shown, more) = page(entries, 0);
+        println!("{} shown, more: {more}", shown.len());
     }
 
     #[test]
@@ -1198,35 +1908,108 @@ mod tests {
     }
 
     #[test]
-    fn stream_json_becomes_lines() {
-        let text = json!({"type": "assistant", "session_id": "c1", "message": {"content": [
-            {"type": "text", "text": "Hecho."},
-            {"type": "tool_use", "name": "Bash", "input": {"command": "cargo test\nmore"}}
-        ]}});
-        let (entries, claude, ended) = read_event(&text);
-        assert_eq!(claude.as_deref(), Some("c1"));
-        assert!(ended.is_none());
+    fn a_session_file_becomes_its_conversation() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("c1.jsonl");
+        let lines = [
+            json!({"type": "user", "message": {"content": "<command-name>/clear</command-name>"}}),
+            json!({"type": "user", "message": {"content": "Arregla el login"}}),
+            json!({"type": "assistant", "message": {"content": [
+                {"type": "text", "text": "Voy."},
+                {"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "cargo test"}},
+                {"type": "tool_use", "id": "t2", "name": "TodoWrite", "input": {"todos": [
+                    {"content": "Leer el login", "status": "completed"},
+                    {"content": "Arreglarlo", "status": "in_progress"}]}}
+            ]}}),
+            json!({"type": "user", "message": {"content": [
+                {"type": "tool_result", "tool_use_id": "t1", "content": "ok", "is_error": false}]}}),
+            json!({"type": "assistant", "isSidechain": true, "message": {"content": [
+                {"type": "text", "text": "a side task's"}]}}),
+        ];
+        std::fs::write(
+            &file,
+            lines
+                .iter()
+                .map(Value::to_string)
+                .collect::<Vec<_>>()
+                .join("\n"),
+        )
+        .unwrap();
+        let (entries, todos) = transcript(&file);
+        assert_eq!(entries.len(), 5, "{entries:?}");
         assert_eq!(
-            entries,
-            vec![
-                Entry::Text {
-                    text: "Hecho.".into()
+            entries[0],
+            Entry::You {
+                text: "Arregla el login".into()
+            }
+        );
+        assert!(
+            matches!(&entries[2], Entry::Tool { id, body, .. } if id == "t1" && body == "cargo test")
+        );
+        assert_eq!(
+            entries[4],
+            Entry::Output {
+                id: "t1".into(),
+                text: "ok".into(),
+                failed: false
+            }
+        );
+        assert_eq!(todos.len(), 2);
+        assert_eq!(todos[1].state, "in_progress");
+    }
+
+    #[test]
+    fn history_goes_in_pages_from_the_latest() {
+        let entries: Vec<Entry> = (0..150)
+            .map(|at| Entry::Text {
+                text: at.to_string(),
+            })
+            .collect();
+        let (latest, more) = page(entries.clone(), 0);
+        assert_eq!(latest.len(), PAGE);
+        assert_eq!(latest[0], Entry::Text { text: "90".into() });
+        assert!(more);
+        let (oldest, more) = page(entries, 120);
+        assert_eq!(oldest.len(), 30);
+        assert!(!more);
+    }
+
+    #[test]
+    fn what_a_tool_was_given_reads_as_its_change() {
+        let edit = json!({"file_path": "src/a.rs", "old_string": "let a = 1;", "new_string": "let a = 2;"});
+        assert_eq!(
+            tool_body("Edit", &edit, 100),
+            "src/a.rs\n- let a = 1;\n+ let a = 2;"
+        );
+        assert_eq!(tool_body("Read", &json!({"file_path": "x"}), 100), "");
+        assert_eq!(clip("abcdef", 3), "abc\n…");
+    }
+
+    #[test]
+    fn a_sessions_later_state_replaces_its_earlier_in_the_queue() {
+        let state = |status| {
+            Outgoing::Reply(Reply::Session {
+                session: Session {
+                    id: "s1".into(),
+                    status,
+                    ..Session::default()
                 },
-                Entry::Tool {
-                    name: "Bash".into(),
-                    detail: "cargo test".into()
-                }
-            ]
-        );
-        let result = json!({"type": "result", "session_id": "c1", "is_error": false,
-            "permission_denials": [{"tool_name": "Bash"}, {"tool_name": "Bash"}]});
-        let (entries, _, ended) = read_event(&result);
-        assert_eq!(
-            entries,
-            vec![Entry::Denied {
-                tools: vec!["Bash".into()]
-            }]
-        );
-        assert_eq!(ended, Some((Status::Blocked, vec!["Bash".into()])));
+            })
+        };
+        let mut queue: VecDeque<Outgoing> = [state(Status::Blocked), state(Status::Idle)].into();
+        let Reply::Session { session } = gather(
+            Reply::Session {
+                session: Session {
+                    id: "s1".into(),
+                    status: Status::Working,
+                    ..Session::default()
+                },
+            },
+            &mut queue,
+        ) else {
+            panic!("a session");
+        };
+        assert_eq!(session.status, Status::Idle);
+        assert!(queue.is_empty());
     }
 }

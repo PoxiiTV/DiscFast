@@ -1,5 +1,31 @@
 # Changelog
 
+## v0.8.0
+
+### 🇪🇸 Español
+- **Control remoto 2.0**: control total de Claude Code desde DiscFast.
+  - **Sesiones vivas**: escríbele aunque esté trabajando (lo lee en la tarea en curso) e **interrúmpele** sin cerrar la sesión.
+  - **Permisos al momento**: cuando pide algo ves el comando o el cambio exacto y eliges **Permitir**, **Siempre en esta sesión** o **Denegar**.
+  - **Historial completo**: al abrir o retomar una sesión ves toda la conversación; cada herramienta se despliega con su resultado.
+  - **Su lista de tareas**, el **contexto** usado, los **cambios** de la carpeta (git) y botón para **compactar**.
+  - **Modo y modelo** cambiables sobre la marcha: solo leer, preguntar antes, editar o todo; automático, Opus, Sonnet o Haiku.
+  - **Avisos** cuando una sesión termina, falla o pide permiso.
+  - **Nunca se pierde nada**: en casa `claude --continue` sigue justo donde lo dejaste desde fuera, y lo que mandes con el PC apagado se hace al volver.
+  - Más rápido: los mensajes van comprimidos y Claude Code se cierra solo tras 20 minutos sin uso para liberar memoria.
+  - El agente del PC de casa se pone al día solo: al abrir DiscFast actualizado, sustituye al antiguo.
+
+### 🇬🇧 English
+- **Remote control 2.0**: full control of Claude Code from DiscFast.
+  - **Live sessions**: write to it while it works (it reads it in the task at hand) and **interrupt** it without closing the session.
+  - **Permissions on the spot**: when it asks for something you see the exact command or change and pick **Allow**, **Always in this session** or **Refuse**.
+  - **Whole history**: opening or taking up a session shows the whole conversation; each tool unfolds with its result.
+  - **Its task list**, the **context** used, the folder's **changes** (git) and a **compact** button.
+  - **Mode and model** switchable on the fly: read only, ask first, edit or everything; auto, Opus, Sonnet or Haiku.
+  - **Notifications** when a session finishes, fails or asks for permission.
+  - **Nothing is ever lost**: at home `claude --continue` goes on right where you left it, and what you send while the PC is off is done when it's back.
+  - Faster: messages go compressed, and Claude Code closes itself after 20 idle minutes to free memory.
+  - The home PC's agent updates itself: opening the updated DiscFast replaces the old one.
+
 ## v0.7.1
 
 ### 🇪🇸 Español

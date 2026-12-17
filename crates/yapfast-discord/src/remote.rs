@@ -44,7 +44,9 @@ pub const PAIRING: &str = "discfast-remote";
 pub enum Mode {
     /// It reads and plans, and changes nothing.
     Plan,
-    /// It edits files; commands it wants to run wait for Allow.
+    /// It asks before editing a file or running a command.
+    Ask,
+    /// It edits files; commands it wants to run are asked for.
     #[default]
     Edit,
     /// Everything, without asking.
@@ -55,6 +57,7 @@ impl Mode {
     pub fn flag(self) -> &'static str {
         match self {
             Mode::Plan => "plan",
+            Mode::Ask => "default",
             Mode::Edit => "acceptEdits",
             Mode::Full => "bypassPermissions",
         }
@@ -70,12 +73,31 @@ pub enum Status {
     Idle,
     /// Claude Code is at work.
     Working,
-    /// It stopped short: it wants something allowed.
+    /// It waits for something to be allowed.
     Blocked,
     /// Stopped by hand.
     Stopped,
     /// Its last run failed.
     Failed,
+}
+
+/// Something Claude Code asks to do and waits to be allowed: the tool, what
+/// on, and the whole of it (the command, or the change to a file).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Ask {
+    pub id: String,
+    pub tool: String,
+    pub detail: String,
+    #[serde(default)]
+    pub body: String,
+}
+
+/// One step of the task list Claude Code keeps while it works.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Todo {
+    pub text: String,
+    /// `pending`, `in_progress` or `completed`.
+    pub state: String,
 }
 
 /// A session as the agent keeps it.
@@ -88,12 +110,30 @@ pub struct Session {
     pub status: Status,
     /// When it last changed, in Unix milliseconds.
     pub updated: u64,
-    /// The tools it was refused last, which Allow lets it use.
-    #[serde(default)]
-    pub denied: Vec<String>,
     /// Claude Code's own id for it, once it has run.
     #[serde(default)]
     pub claude: Option<String>,
+    /// The model asked for, when not Claude Code's own choice.
+    #[serde(default)]
+    pub model: Option<String>,
+    /// What it waits to be allowed.
+    #[serde(default)]
+    pub asks: Vec<Ask>,
+    /// Its task list, as it last wrote it.
+    #[serde(default)]
+    pub todos: Vec<Todo>,
+    /// The tool it's using now, and what on.
+    #[serde(default)]
+    pub doing: Option<String>,
+    /// How much of its context its conversation takes, in tokens.
+    #[serde(default)]
+    pub context: u64,
+    /// Its Claude Code is running, ready for the next instruction.
+    #[serde(default)]
+    pub live: bool,
+    /// Someone at the computer itself is using it in a terminal.
+    #[serde(default)]
+    pub at_home: bool,
 }
 
 /// A Claude Code session started on the computer itself, which the panel
@@ -115,12 +155,26 @@ pub enum Entry {
     You { text: String },
     /// What Claude said.
     Text { text: String },
-    /// A tool it used, and what on.
-    Tool { name: String, detail: String },
+    /// A tool it used, what on, and the whole of it.
+    Tool {
+        #[serde(default)]
+        id: String,
+        name: String,
+        detail: String,
+        #[serde(default)]
+        body: String,
+    },
+    /// What a tool gave back, by the tool's id.
+    Output {
+        id: String,
+        text: String,
+        #[serde(default)]
+        failed: bool,
+    },
     /// The run ended, and how long it took in seconds.
     Done { seconds: u64 },
-    /// It wanted these and wasn't allowed.
-    Denied { tools: Vec<String> },
+    /// What happened beside the conversation: interrupted, a mode changed.
+    Note { text: String },
     /// Something went wrong.
     Error { text: String },
 }
@@ -136,19 +190,41 @@ pub enum Request {
         name: String,
         mode: Mode,
     },
+    /// An instruction, which goes in at once even while it works.
     Prompt {
         session: String,
         text: String,
     },
+    /// Stops what it's doing, as Esc does, and keeps the session.
+    Interrupt {
+        session: String,
+    },
+    /// Ends its Claude Code; the next instruction starts it again.
     Stop {
         session: String,
     },
-    /// Lets it use what it was refused, and carries on.
-    Allow {
+    /// Allows or refuses what it asked; `always` allows it for the rest of
+    /// the session.
+    Answer {
         session: String,
+        ask: String,
+        allow: bool,
+        always: bool,
     },
+    Mode {
+        session: String,
+        mode: Mode,
+    },
+    /// `None` for Claude Code's own choice.
+    Model {
+        session: String,
+        model: Option<String>,
+    },
+    /// Its conversation, the latest lines past the `skip` latest.
     History {
         session: String,
+        #[serde(default)]
+        skip: u32,
     },
     Forget {
         session: String,
@@ -164,6 +240,10 @@ pub enum Request {
         claude: String,
         folder: String,
         name: String,
+    },
+    /// What changed in its folder, as git sees it.
+    Changes {
+        session: String,
     },
 }
 
@@ -185,10 +265,16 @@ pub enum Reply {
         session: String,
         entries: Vec<Entry>,
     },
-    /// A session's whole conversation, as History asked.
+    /// Part of a session's conversation, as History asked: the latest, or
+    /// with `older`, those before what's shown; `more` when there are more
+    /// before these.
     History {
         session: String,
         entries: Vec<Entry>,
+        #[serde(default)]
+        older: bool,
+        #[serde(default)]
+        more: bool,
     },
     /// A session was forgotten.
     Gone {
@@ -202,6 +288,11 @@ pub enum Reply {
     Folder {
         path: String,
         folders: Vec<String>,
+    },
+    /// What Changes asked.
+    Changes {
+        session: String,
+        text: String,
     },
     Problem {
         text: String,
@@ -370,7 +461,8 @@ impl Paired {
         let Some(cipher) = self.cipher() else {
             return Vec::new();
         };
-        let plain = serde_json::to_vec(&Stamped { at: now_ms(), body }).unwrap_or_default();
+        let json = serde_json::to_vec(&Stamped { at: now_ms(), body }).unwrap_or_default();
+        let plain = squeeze(&json);
         let nonce: [u8; 12] = rand::random();
         let Ok(sealed) = cipher.encrypt(Nonce::from_slice(&nonce), plain.as_slice()) else {
             return Vec::new();
@@ -392,8 +484,9 @@ impl Paired {
             .collect()
     }
 
-    /// A whole sealed message opened, if it's ours and fresh.
-    fn open<T: for<'a> Deserialize<'a>>(&self, text: &str) -> Option<T> {
+    /// A whole sealed message opened, if it's ours and no older than
+    /// `max_age` milliseconds.
+    fn open<T: for<'a> Deserialize<'a>>(&self, text: &str, max_age: u64) -> Option<T> {
         let blob = B64.decode(text).ok()?;
         if blob.len() < 12 {
             return None;
@@ -403,18 +496,68 @@ impl Paired {
             .cipher()?
             .decrypt(Nonce::from_slice(nonce), sealed)
             .ok()?;
-        let stamped: Stamped<T> = serde_json::from_slice(&plain).ok()?;
-        (now_ms().abs_diff(stamped.at) <= FRESH_MS).then_some(stamped.body)
+        let stamped: Stamped<T> = serde_json::from_slice(&unsqueeze(&plain)?).ok()?;
+        (now_ms().abs_diff(stamped.at) <= max_age).then_some(stamped.body)
+    }
+}
+
+/// What marks a squeezed message: JSON itself starts with `{`.
+const SQUEEZED: u8 = 1;
+
+/// JSON squeezed with deflate, which a conversation's text shrinks to a
+/// fraction of, so it takes fewer Discord messages.
+fn squeeze(json: &[u8]) -> Vec<u8> {
+    use std::io::Write;
+    let mut out = vec![SQUEEZED];
+    let mut encoder = flate2::write::DeflateEncoder::new(&mut out, flate2::Compression::default());
+    if encoder.write_all(json).is_err() || encoder.finish().is_err() {
+        return json.to_vec();
+    }
+    out
+}
+
+/// What [`squeeze`] made, or JSON as it came; at most 8 MB unsqueezed.
+fn unsqueeze(plain: &[u8]) -> Option<Vec<u8>> {
+    use std::io::Read;
+    match plain.split_first() {
+        Some((&SQUEEZED, rest)) => {
+            let mut json = Vec::new();
+            flate2::read::DeflateDecoder::new(rest)
+                .take(8 << 20)
+                .read_to_end(&mut json)
+                .ok()?;
+            Some(json)
+        }
+        _ => Some(plain.to_vec()),
     }
 }
 
 /// Sealed messages put back together from their parts, as they come.
-#[derive(Default)]
 pub struct Gathering {
     parts: HashMap<String, Vec<Option<String>>>,
+    /// How old a message may be and still be opened, in milliseconds.
+    max_age: u64,
+}
+
+impl Default for Gathering {
+    fn default() -> Self {
+        Self {
+            parts: HashMap::new(),
+            max_age: FRESH_MS,
+        }
+    }
 }
 
 impl Gathering {
+    /// For messages that waited while the agent was off: up to a day old.
+    /// Only messages it never read are given to it, by their Discord ids.
+    pub fn late() -> Self {
+        Self {
+            max_age: 24 * 60 * 60 * 1000,
+            ..Self::default()
+        }
+    }
+
     /// One Discord message taken in; the whole message it finishes, opened.
     pub fn take<T: for<'a> Deserialize<'a>>(
         &mut self,
@@ -433,7 +576,7 @@ impl Gathering {
             return None;
         }
         if count == 1 {
-            return paired.open(piece);
+            return paired.open(piece, self.max_age);
         }
         // An unfinished one never grows past a few.
         if self.parts.len() > 16 {
@@ -451,7 +594,7 @@ impl Gathering {
             return None;
         }
         let whole: String = self.parts.remove(id)?.into_iter().flatten().collect();
-        paired.open(&whole)
+        paired.open(&whole, self.max_age)
     }
 }
 
@@ -553,7 +696,10 @@ mod tests {
         let reply = Reply::Entries {
             session: "s1".into(),
             entries: vec![Entry::Text {
-                text: "ñ".repeat(5_000),
+                // Random, so squeezing leaves it long.
+                text: (0..6_000)
+                    .map(|_| char::from(b'a' + rand::random::<u8>() % 26))
+                    .collect(),
             }],
         };
         let messages = theirs.seal(&reply);
@@ -569,6 +715,32 @@ mod tests {
             whole = gathering.take::<Reply>(&mine, message).or(whole);
         }
         assert_eq!(whole, Some(reply));
+    }
+
+    #[test]
+    fn a_conversation_is_squeezed_and_comes_back_the_same() {
+        let (mine, theirs) = paired_both();
+        let reply = Reply::History {
+            session: "s1".into(),
+            entries: (0..200)
+                .map(|at| Entry::Text {
+                    text: format!("Paso {at}: he revisado el archivo y las pruebas pasan."),
+                })
+                .collect(),
+            older: false,
+            more: true,
+        };
+        let messages = theirs.seal(&reply);
+        let json = serde_json::to_vec(&reply).unwrap().len();
+        let sent: usize = messages.iter().map(String::len).sum();
+        assert!(sent * 3 < json, "{sent} sent for {json} of JSON");
+        let mut gathering = Gathering::default();
+        let mut whole = None;
+        for message in &messages {
+            whole = gathering.take::<Reply>(&mine, message).or(whole);
+        }
+        assert_eq!(whole, Some(reply));
+        assert_eq!(unsqueeze(b"{}").as_deref(), Some(&b"{}"[..]));
     }
 
     #[test]

@@ -17,6 +17,9 @@ use yapfast_discord::{
 
 use crate::chat::Event;
 
+/// The most lines of one conversation kept in the window.
+const KEPT: usize = 1_000;
+
 /// What the window asks of the remote control.
 #[derive(Clone, Debug, PartialEq)]
 pub enum RemoteCommand {
@@ -53,6 +56,10 @@ pub struct RemoteView {
     pub recent: Vec<Recent>,
     /// The folder last browsed and the folders inside it.
     pub browsed: Option<(String, Vec<String>)>,
+    /// The sessions whose conversation goes further back than shown.
+    pub more: std::collections::HashSet<String>,
+    /// What changed in each session's folder, as Changes asked.
+    pub changes: HashMap<String, String>,
 }
 
 impl RemoteView {
@@ -98,17 +105,40 @@ impl RemoteView {
                 }
             }
             Reply::Entries { session, entries } => {
-                let lines = self.histories.entry(session).or_default();
+                let lines = self.histories.entry(session.clone()).or_default();
                 lines.extend(entries);
-                let over = lines.len().saturating_sub(400);
-                lines.drain(..over);
+                let over = lines.len().saturating_sub(KEPT);
+                if over > 0 {
+                    lines.drain(..over);
+                    self.more.insert(session);
+                }
             }
-            Reply::History { session, entries } => {
-                self.histories.insert(session, entries);
+            Reply::History {
+                session,
+                entries,
+                older,
+                more,
+            } => {
+                if older {
+                    let lines = self.histories.entry(session.clone()).or_default();
+                    lines.splice(0..0, entries);
+                } else {
+                    self.histories.insert(session.clone(), entries);
+                }
+                if more {
+                    self.more.insert(session);
+                } else {
+                    self.more.remove(&session);
+                }
+            }
+            Reply::Changes { session, text } => {
+                self.changes.insert(session, text);
             }
             Reply::Gone { session } => {
                 self.sessions.retain(|found| found.id != session);
                 self.histories.remove(&session);
+                self.more.remove(&session);
+                self.changes.remove(&session);
             }
             Reply::Recent { sessions } => self.recent = sessions,
             Reply::Folder { path, folders } => self.browsed = Some((path, folders)),
@@ -304,6 +334,25 @@ mod tests {
         assert!(view.paired);
         assert_eq!(view.computer, "PC casa");
         assert_eq!(view.histories["s1"].len(), 1);
+        // Older lines go before those shown.
+        let text = |text: &str| Entry::Text { text: text.into() };
+        view.apply(RemoteEvent::Reply(Reply::History {
+            session: "s1".into(),
+            entries: vec![text("3"), text("4")],
+            older: false,
+            more: true,
+        }));
+        view.apply(RemoteEvent::Reply(Reply::History {
+            session: "s1".into(),
+            entries: vec![text("1"), text("2")],
+            older: true,
+            more: false,
+        }));
+        assert_eq!(
+            view.histories["s1"],
+            vec![text("1"), text("2"), text("3"), text("4")]
+        );
+        assert!(!view.more.contains("s1"));
         view.apply(RemoteEvent::Reply(Reply::Gone {
             session: "s1".into(),
         }));

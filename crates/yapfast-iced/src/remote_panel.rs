@@ -12,7 +12,7 @@ use iced::{
 };
 use yapfast_core::{
     application::Action,
-    yapfast_discord::remote::{Entry, Mode, Request, Session, Status, agent},
+    yapfast_discord::remote::{Ask, Entry, Mode, Request, Session, Status, agent},
 };
 
 use crate::{
@@ -44,6 +44,16 @@ pub struct RemoteUi {
     /// The folder a new session starts in, as browsed on the computer.
     new_path: Option<String>,
     new_mode: Mode,
+    /// The tools whose whole input and output show, by id.
+    open_tools: std::collections::HashSet<String>,
+    /// What changed in the session's folder shows.
+    showing_changes: bool,
+    /// Each session's status and asks when last looked at, for the
+    /// notifications.
+    seen: std::collections::HashMap<String, (Status, usize)>,
+    /// A session asked for, opened once it comes: started in this folder,
+    /// or taken up by this Claude Code id.
+    awaited: Option<String>,
     // Settings' fields.
     code: String,
     token: String,
@@ -64,8 +74,23 @@ pub enum Event {
     Select(String),
     Draft(String),
     Send,
+    /// Stops what it's doing, keeping the session.
+    Interrupt,
+    /// Ends its Claude Code.
     Stop,
-    Allow,
+    Answer {
+        ask: String,
+        allow: bool,
+        always: bool,
+    },
+    SetMode(Mode),
+    SetModel(Option<String>),
+    /// Earlier lines of the conversation.
+    Older,
+    /// A tool's whole input and output shown or hidden.
+    ToggleTool(String),
+    Changes,
+    Compact,
     Forget,
     Creating,
     /// The list of the computer's own sessions opened or closed, and one of
@@ -139,7 +164,7 @@ pub fn update(app: &mut App, event: Event) -> Task<Message> {
                 ui.pin.clear();
                 ask(app, Request::State);
                 if let Some(session) = app.remote_ui.selected.clone() {
-                    ask(app, Request::History { session });
+                    ask(app, Request::History { session, skip: 0 });
                 }
                 return iced::widget::operation::focus(DRAFT);
             }
@@ -151,7 +176,8 @@ pub fn update(app: &mut App, event: Event) -> Task<Message> {
         Event::Select(session) => {
             ui.selected = Some(session.clone());
             ui.creating = false;
-            ask(app, Request::History { session });
+            ui.showing_changes = false;
+            ask(app, Request::History { session, skip: 0 });
             return iced::widget::operation::focus(DRAFT);
         }
         Event::Draft(text) => ui.draft = text,
@@ -163,17 +189,63 @@ pub fn update(app: &mut App, event: Event) -> Task<Message> {
                 ask(app, Request::Prompt { session, text });
             }
         }
-        Event::Stop | Event::Allow | Event::Forget => {
-            if let Some(session) = ui.selected.clone() {
-                let request = match event {
-                    Event::Stop => Request::Stop { session },
-                    Event::Allow => Request::Allow { session },
-                    _ => {
-                        ui.selected = None;
-                        Request::Forget { session }
+        Event::Interrupt
+        | Event::Stop
+        | Event::Forget
+        | Event::Answer { .. }
+        | Event::SetMode(_)
+        | Event::SetModel(_)
+        | Event::Older
+        | Event::Changes
+        | Event::Compact => {
+            let Some(session) = ui.selected.clone() else {
+                return Task::none();
+            };
+            let request = match event {
+                Event::Interrupt => Request::Interrupt { session },
+                Event::Stop => Request::Stop { session },
+                Event::Answer { ask, allow, always } => Request::Answer {
+                    session,
+                    ask,
+                    allow,
+                    always,
+                },
+                Event::SetMode(mode) => Request::Mode { session, mode },
+                Event::SetModel(model) => Request::Model { session, model },
+                Event::Older => {
+                    let shown = app
+                        .client
+                        .state()
+                        .remote
+                        .histories
+                        .get(&session)
+                        .map_or(0, Vec::len);
+                    Request::History {
+                        session,
+                        skip: shown as u32,
                     }
-                };
-                ask(app, request);
+                }
+                Event::Changes => {
+                    ui.showing_changes = !ui.showing_changes;
+                    if !ui.showing_changes {
+                        return Task::none();
+                    }
+                    Request::Changes { session }
+                }
+                Event::Compact => Request::Prompt {
+                    session,
+                    text: "/compact".into(),
+                },
+                _ => {
+                    ui.selected = None;
+                    Request::Forget { session }
+                }
+            };
+            ask(app, request);
+        }
+        Event::ToggleTool(id) => {
+            if !ui.open_tools.remove(&id) {
+                ui.open_tools.insert(id);
             }
         }
         Event::Taking => {
@@ -195,6 +267,7 @@ pub fn update(app: &mut App, event: Event) -> Task<Message> {
                 .cloned()
             {
                 let name: String = recent.first.chars().take(32).collect();
+                app.remote_ui.awaited = Some(recent.claude.clone());
                 ask(
                     app,
                     Request::Adopt {
@@ -243,6 +316,7 @@ pub fn update(app: &mut App, event: Event) -> Task<Message> {
             if let Some(folder) = app.remote_ui.new_path.clone() {
                 let ui = &mut app.remote_ui;
                 ui.creating = false;
+                ui.awaited = Some(folder.clone());
                 let request = Request::New {
                     folder,
                     name: std::mem::take(&mut ui.new_name),
@@ -345,10 +419,12 @@ pub fn start_agent(app: &App) {
             return;
         };
         let mut command = std::process::Command::new(exe);
+        command.arg("--agent").arg("--data-dir").arg(&root);
+        // One left running by an older DiscFast gives way to this one's.
+        if agent::read_state(&root).is_some_and(|state| agent::outdated(&state)) {
+            command.arg("--replace");
+        }
         command
-            .arg("--agent")
-            .arg("--data-dir")
-            .arg(&root)
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null());
@@ -364,6 +440,67 @@ pub fn start_agent(app: &App) {
     }
     #[cfg(test)]
     let _ = app;
+}
+
+/// The notifications due since the last look: a session that finished,
+/// failed or asks to be allowed something, unless the panel shows it.
+pub fn due(app: &mut App) -> Vec<yapfast_core::chat::Alert> {
+    let remote = &app.client.state().remote;
+    let ui = &mut app.remote_ui;
+    let title = name(app.layout.prefs.remote_name.as_deref());
+    let mut alerts = Vec::new();
+    let mut now = std::collections::HashMap::with_capacity(remote.sessions.len());
+    for session in &remote.sessions {
+        let showing = ui.open && ui.unlocked && ui.selected.as_deref() == Some(&session.id);
+        if let Some(&(status, asks)) = ui.seen.get(&session.id)
+            && !showing
+        {
+            let said = if session.asks.len() > asks {
+                session
+                    .asks
+                    .last()
+                    .map(|ask| format!("It wants to use {}", ask.tool))
+            } else if status != session.status {
+                match session.status {
+                    Status::Idle if status == Status::Working => Some("It finished.".to_owned()),
+                    Status::Failed => Some("It failed.".to_owned()),
+                    _ => None,
+                }
+            } else {
+                None
+            };
+            if let Some(said) = said {
+                alerts.push(yapfast_core::chat::Alert {
+                    room: String::new(),
+                    title: format!("{title} · {}", session.name),
+                    body: yapfast_iced_kit::i18n::tr(&said).into_owned(),
+                    picture: None,
+                    call: false,
+                    mention: false,
+                    quiet: false,
+                    volume: None,
+                    plugin: None,
+                });
+            }
+        }
+        now.insert(session.id.clone(), (session.status, session.asks.len()));
+    }
+    // A session just started or taken up opens, with its conversation.
+    if let Some(awaited) = ui.awaited.clone()
+        && let Some(found) = remote.sessions.iter().find(|session| {
+            session.claude.as_deref() == Some(&awaited)
+                || (!ui.seen.contains_key(&session.id) && session.folder == awaited)
+        })
+    {
+        let session = found.id.clone();
+        ui.awaited = None;
+        ui.selected = Some(session.clone());
+        ui.showing_changes = false;
+        app.client
+            .dispatch(Action::Remote(Request::History { session, skip: 0 }));
+    }
+    app.remote_ui.seen = now;
+    alerts
 }
 
 /// The tick that reads the agent's state while its card can show.
@@ -517,21 +654,17 @@ fn unlocked<'a>(
     if remote.sessions.is_empty() {
         list = list.push(text("No sessions yet.").size(13).color(theme.muted));
     }
-    let new = action(
-        theme,
-        if ui.creating { "Cancel" } else { "New session" },
-        Kind::Ghost,
-        Some(Message::Remote(Event::Creating)),
+    let new = pill(
+        cx,
+        "New session",
+        ui.creating,
+        Message::Remote(Event::Creating),
     );
-    let take = action(
-        theme,
-        if ui.taking {
-            "Cancel"
-        } else {
-            "Take up one from home"
-        },
-        Kind::Ghost,
-        Some(Message::Remote(Event::Taking)),
+    let take = pill(
+        cx,
+        "Take up one from home",
+        ui.taking,
+        Message::Remote(Event::Taking),
     );
     let mut side = column![
         row![new, take].spacing(4),
@@ -544,7 +677,7 @@ fn unlocked<'a>(
     if ui.taking {
         side = side.push(recent_list(cx));
     }
-    let side = container(side).width(310).height(Length::Fill);
+    let side = container(side).width(280).height(Length::Fill);
     // The conversation.
     let talk: Element<'a, Message> = match ui
         .selected
@@ -862,23 +995,21 @@ fn new_form<'a>(cx: Ctx<'a>) -> Element<'a, Message> {
                 .color(theme.danger),
         );
     }
-    let mut modes = row![].spacing(6);
+    let mut modes = row![].spacing(4);
     for (mode, words) in [
         (Mode::Plan, "Read only"),
+        (Mode::Ask, "Ask first"),
         (Mode::Edit, "Edit files"),
         (Mode::Full, "Everything"),
     ] {
-        modes = modes.push(action(
-            theme,
+        modes = modes.push(pill(
+            cx,
             words,
-            if ui.new_mode == mode {
-                Kind::Primary
-            } else {
-                Kind::Ghost
-            },
-            Some(Message::Remote(Event::NewMode(mode))),
+            ui.new_mode == mode,
+            Message::Remote(Event::NewMode(mode)),
         ));
     }
+    let modes = modes.wrap().vertical_spacing(4);
     container(
         column![
             field(
@@ -916,70 +1047,187 @@ fn conversation<'a>(cx: Ctx<'a>, session: &'a Session) -> Element<'a, Message> {
     let theme = cx.look.theme;
     let ui = cx.remote_ui;
     let remote = &cx.state.remote;
+    let history = remote.histories.get(&session.id);
+    // What each tool gave back, beside the tool.
+    let outputs: std::collections::HashMap<&str, (&str, bool)> = history
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| match entry {
+            Entry::Output { id, text, failed } => Some((id.as_str(), (text.as_str(), *failed))),
+            _ => None,
+        })
+        .collect();
     let mut lines = column![].spacing(8);
-    for entry in remote.histories.get(&session.id).into_iter().flatten() {
-        lines = lines.push(entry_line(cx, entry));
+    if remote.more.contains(&session.id) {
+        lines = lines.push(
+            container(action(
+                theme,
+                "Show earlier messages",
+                Kind::Ghost,
+                Some(Message::Remote(Event::Older)),
+            ))
+            .center_x(Length::Fill),
+        );
     }
-    let working = session.status == Status::Working;
-    let mut actions = row![
-        text(session.folder.as_str()).size(12).color(theme.muted),
-        Space::new().width(Length::Fill)
-    ]
-    .spacing(8)
-    .align_y(Alignment::Center);
-    if session.status == Status::Blocked {
-        actions = actions.push(action(
-            theme,
-            "Allow and go on",
-            Kind::Primary,
-            Some(Message::Remote(Event::Allow)),
+    for entry in history.into_iter().flatten() {
+        if let Some(line) = entry_line(cx, entry, &outputs) {
+            lines = lines.push(line);
+        }
+    }
+    let working = matches!(session.status, Status::Working | Status::Blocked);
+    // The folder, what it does now, and how full its context is.
+    let mut about = row![text(session.folder.as_str()).size(12).color(theme.muted)]
+        .spacing(10)
+        .align_y(Alignment::Center);
+    if let Some(doing) = &session.doing {
+        about = about.push(
+            container(
+                iced::widget::Text::raw(doing.clone())
+                    .size(12)
+                    .color(theme.accent)
+                    .wrapping(iced::widget::text::Wrapping::None),
+            )
+            .clip(true)
+            .width(Length::Fill),
+        );
+    } else {
+        about = about.push(Space::new().width(Length::Fill));
+    }
+    if session.context > 0 {
+        let percent = (session.context * 100 / CONTEXT).min(100);
+        about = about.push(
+            text(yapfast_iced_kit::i18n::tr(&format!("Context {percent}%")).into_owned())
+                .size(12)
+                .color(if percent > 80 {
+                    theme.danger
+                } else {
+                    theme.muted
+                }),
+        );
+    }
+    // What can be done with it.
+    let mut actions = row![].spacing(4).align_y(Alignment::Center);
+    for (mode, words) in [
+        (Mode::Plan, "Read only"),
+        (Mode::Ask, "Ask first"),
+        (Mode::Edit, "Edit files"),
+        (Mode::Full, "Everything"),
+    ] {
+        actions = actions.push(pill(
+            cx,
+            words,
+            session.mode == mode,
+            Message::Remote(Event::SetMode(mode)),
         ));
     }
-    if working {
-        actions = actions.push(action(
-            theme,
-            "Stop",
-            Kind::Danger,
-            Some(Message::Remote(Event::Stop)),
+    actions = actions.push(Space::new().width(10));
+    for (model, words) in [
+        (None, "Auto"),
+        (Some("opus"), "Opus"),
+        (Some("sonnet"), "Sonnet"),
+        (Some("haiku"), "Haiku"),
+    ] {
+        actions = actions.push(pill(
+            cx,
+            words,
+            session.model.as_deref() == model,
+            Message::Remote(Event::SetModel(model.map(str::to_owned))),
         ));
     }
+    let mut tools = row![].spacing(4).align_y(Alignment::Center);
+    tools = tools.push(pill(
+        cx,
+        "Changes",
+        ui.showing_changes,
+        Message::Remote(Event::Changes),
+    ));
+    tools = tools.push(pill(
+        cx,
+        "Compact the conversation",
+        false,
+        (!working).then_some(Message::Remote(Event::Compact)),
+    ));
     if session.claude.is_some() {
-        actions = actions.push(action(
-            theme,
+        tools = tools.push(pill(
+            cx,
             "Continue at home",
-            Kind::Ghost,
-            Some(Message::Remote(Event::CopyResume)),
+            false,
+            Message::Remote(Event::CopyResume),
         ));
     }
-    actions = actions.push(action(
-        theme,
+    if session.live {
+        tools = tools.push(pill(
+            cx,
+            "Close Claude Code",
+            false,
+            (!working).then_some(Message::Remote(Event::Stop)),
+        ));
+    }
+    tools = tools.push(pill(
+        cx,
         "Forget",
-        Kind::Ghost,
+        false,
         (!working).then_some(Message::Remote(Event::Forget)),
     ));
+    let mut top = column![about, actions.wrap(), tools.wrap()].spacing(8);
+    if session.at_home {
+        top = top.push(banner(
+            cx,
+            "It's in use in a terminal on your computer. What you send here goes on from there.",
+        ));
+    } else if !online(remote.heard) {
+        top = top.push(banner(
+            cx,
+            "Your computer isn't answering: what you send waits until it's back.",
+        ));
+    }
+    if !session.todos.is_empty() {
+        top = top.push(todos(cx, session));
+    }
+    if ui.showing_changes {
+        let changes = remote.changes.get(&session.id).map_or_else(
+            || yapfast_iced_kit::i18n::tr("Loading…").into_owned(),
+            Clone::clone,
+        );
+        // The agent's own words, when git wasn't there, read in Spanish.
+        let changes = yapfast_iced_kit::i18n::tr(&changes).into_owned();
+        top = top.push(code_box(cx, changes, 160.0));
+    }
+    let mut foot = column![].spacing(8);
+    for ask in &session.asks {
+        foot = foot.push(ask_card(cx, ask));
+    }
     let mut draft = field(
         theme,
         DRAFT,
         if working {
-            "It's working…"
+            "Tell it more: it reads it while it works"
         } else {
             "Tell it what to do"
         },
         &ui.draft,
         false,
-        !working,
+        true,
     )
-    .width(Length::Fill);
-    if !working {
-        draft = draft
-            .on_input(|text| Message::Remote(Event::Draft(text)))
-            .on_submit(Message::Remote(Event::Send));
-    }
+    .width(Length::Fill)
+    .on_input(|text| Message::Remote(Event::Draft(text)))
+    .on_submit(Message::Remote(Event::Send));
+    draft = draft.size(15);
     let send = cx
         .look
         .icon_button(Icon::Send, "Send", Message::Remote(Event::Send));
+    let mut composer = row![draft].spacing(8).align_y(Alignment::Center);
+    if working {
+        composer = composer.push(action(
+            theme,
+            "Interrupt",
+            Kind::Danger,
+            Some(Message::Remote(Event::Interrupt)),
+        ));
+    }
+    foot = foot.push(composer.push(send));
     column![
-        actions,
+        top,
         container(
             scrollable(
                 container(lines)
@@ -997,14 +1245,212 @@ fn conversation<'a>(cx: Ctx<'a>, session: &'a Session) -> Element<'a, Message> {
             let ground = theme.chat;
             move |_| rounded(ground, 10)
         }),
-        row![draft, send].spacing(8).align_y(Alignment::Center),
+        foot,
     ]
     .spacing(10)
     .width(Length::Fill)
     .into()
 }
 
-fn entry_line<'a>(cx: Ctx<'a>, entry: &'a Entry) -> Element<'a, Message> {
+/// Claude Code's context, in tokens, which its conversation fills.
+const CONTEXT: u64 = 200_000;
+
+/// A small choice, lit while chosen; faded when it can't be pressed.
+fn pill<'a>(
+    cx: Ctx<'a>,
+    words: &'static str,
+    on: bool,
+    message: impl Into<Option<Message>>,
+) -> Element<'a, Message> {
+    let theme = cx.look.theme;
+    let message = message.into();
+    let (ground, ink) = if on {
+        (theme.accent, theme.panel)
+    } else if message.is_some() {
+        (theme.panel, theme.secondary)
+    } else {
+        (theme.panel, theme.muted)
+    };
+    let mut pill = button(text(words).size(12).color(ink))
+        .padding([4, 10])
+        .style(move |_, status| button::Style {
+            background: Some(
+                if !on && matches!(status, button::Status::Hovered) {
+                    theme_hover(ground)
+                } else {
+                    ground
+                }
+                .into(),
+            ),
+            border: crate::style::round(12.0),
+            ..button::Style::default()
+        });
+    if let Some(message) = message {
+        pill = pill.on_press(message);
+    }
+    pill.into()
+}
+
+/// A ground a little lighter, under the pointer.
+fn theme_hover(ground: iced::Color) -> iced::Color {
+    iced::Color {
+        r: (ground.r + 0.06).min(1.0),
+        g: (ground.g + 0.06).min(1.0),
+        b: (ground.b + 0.06).min(1.0),
+        a: ground.a,
+    }
+}
+
+/// A line that warns, above the conversation.
+fn banner<'a>(cx: Ctx<'a>, words: &'static str) -> Element<'a, Message> {
+    let theme = cx.look.theme;
+    container(
+        row![
+            cx.look
+                .glyph(Icon::CircleInfoFilled, 14, theme.accent)
+                .boxed(14),
+            text(words).size(12).color(theme.secondary),
+        ]
+        .spacing(8)
+        .align_y(Alignment::Center),
+    )
+    .padding([6, 10])
+    .width(Length::Fill)
+    .style({
+        let ground = theme.raised;
+        move |_| rounded(ground, 8)
+    })
+    .into()
+}
+
+/// Its task list: done, at work and to do.
+fn todos<'a>(cx: Ctx<'a>, session: &'a Session) -> Element<'a, Message> {
+    let theme = cx.look.theme;
+    let mut list = column![].spacing(3);
+    for todo in &session.todos {
+        let (icon, ink) = match todo.state.as_str() {
+            "completed" => (Icon::Check, theme.muted),
+            "in_progress" => (Icon::ChevronRight, theme.accent),
+            _ => (Icon::Minus, theme.secondary),
+        };
+        list = list.push(
+            row![
+                cx.look.glyph(icon, 12, ink).boxed(12),
+                iced::widget::Text::raw(todo.text.clone())
+                    .size(12)
+                    .color(ink),
+            ]
+            .spacing(8)
+            .align_y(Alignment::Center),
+        );
+    }
+    container(scrollable(list).height(Length::Shrink))
+        .max_height(130.0)
+        .padding([8, 12])
+        .width(Length::Fill)
+        .style({
+            let ground = theme.raised;
+            move |_| rounded(ground, 8)
+        })
+        .into()
+}
+
+/// Text as a program wrote it: in monospace, on a dark ground, scrolling
+/// past `height`.
+fn code_box<'a>(cx: Ctx<'a>, words: String, height: f32) -> Element<'a, Message> {
+    let theme = cx.look.theme;
+    container(
+        scrollable(
+            container(
+                iced::widget::Text::raw(words)
+                    .size(12)
+                    .font(iced::Font::MONOSPACE)
+                    .color(theme.secondary),
+            )
+            .padding(Padding::ZERO.right(10)),
+        )
+        .height(Length::Shrink),
+    )
+    .max_height(height)
+    .padding([8, 10])
+    .width(Length::Fill)
+    .style({
+        let ground = theme.panel;
+        move |_| rounded(ground, 8)
+    })
+    .into()
+}
+
+/// What it asks to be allowed, and the three answers.
+fn ask_card<'a>(cx: Ctx<'a>, ask: &'a Ask) -> Element<'a, Message> {
+    let theme = cx.look.theme;
+    let answer = |allow, always| {
+        Some(Message::Remote(Event::Answer {
+            ask: ask.id.clone(),
+            allow,
+            always,
+        }))
+    };
+    let mut card = column![
+        row![
+            cx.look.glyph(Icon::Shield, 16, theme.accent).boxed(16),
+            text(yapfast_iced_kit::i18n::tr(&format!("It wants to use {}", ask.tool)).into_owned())
+                .size(14)
+                .font(BOLD)
+                .color(theme.text),
+        ]
+        .spacing(8)
+        .align_y(Alignment::Center),
+    ]
+    .spacing(8);
+    if !ask.detail.is_empty() {
+        card = card.push(
+            iced::widget::Text::raw(ask.detail.clone())
+                .size(12)
+                .color(theme.secondary),
+        );
+    }
+    if !ask.body.is_empty() && ask.body != ask.detail {
+        card = card.push(code_box(cx, ask.body.clone(), 150.0));
+    }
+    card = card.push(
+        row![
+            action(theme, "Allow", Kind::Primary, answer(true, false)),
+            action(
+                theme,
+                "Always in this session",
+                Kind::Plain,
+                answer(true, true)
+            ),
+            Space::new().width(Length::Fill),
+            action(theme, "Refuse", Kind::Danger, answer(false, false)),
+        ]
+        .spacing(8)
+        .align_y(Alignment::Center),
+    );
+    container(card)
+        .padding(12)
+        .width(Length::Fill)
+        .style({
+            let (ground, edge) = (theme.raised, theme.accent);
+            move |_| iced::widget::container::Style {
+                background: Some(ground.into()),
+                border: iced::Border {
+                    color: edge,
+                    width: 1.0,
+                    radius: 10.0.into(),
+                },
+                ..Default::default()
+            }
+        })
+        .into()
+}
+
+fn entry_line<'a>(
+    cx: Ctx<'a>,
+    entry: &'a Entry,
+    outputs: &std::collections::HashMap<&str, (&'a str, bool)>,
+) -> Option<Element<'a, Message>> {
     let theme = cx.look.theme;
     let size = crate::message::text_size(cx);
     // People's and Claude's words go as written, never through the
@@ -1014,7 +1460,7 @@ fn entry_line<'a>(cx: Ctx<'a>, entry: &'a Entry) -> Element<'a, Message> {
             .size(size)
             .color(ink)
     };
-    match entry {
+    Some(match entry {
         Entry::You { text: words } => column![
             text("You").size(12).font(BOLD).color(theme.accent),
             raw(words, theme.text)
@@ -1022,30 +1468,81 @@ fn entry_line<'a>(cx: Ctx<'a>, entry: &'a Entry) -> Element<'a, Message> {
         .spacing(2)
         .into(),
         Entry::Text { text: words } => raw(words, theme.text).into(),
-        Entry::Tool { name, detail } => row![
-            cx.look.glyph(Icon::Settings, 12, theme.muted),
-            iced::widget::Text::raw(format!("{name} · {detail}"))
-                .size(12)
-                .color(theme.muted)
-        ]
-        .spacing(6)
-        .align_y(Alignment::Center)
-        .into(),
+        Entry::Tool {
+            id,
+            name,
+            detail,
+            body,
+        } => {
+            let output = outputs.get(id.as_str()).copied();
+            let failed = output.is_some_and(|(_, failed)| failed);
+            let open = cx.remote_ui.open_tools.contains(id);
+            let has_more = !body.is_empty() || output.is_some_and(|(text, _)| !text.is_empty());
+            let ink = if failed { theme.danger } else { theme.muted };
+            let mut head = row![
+                cx.look
+                    .glyph(if failed { Icon::X } else { Icon::Settings }, 12, ink)
+                    .boxed(12),
+                container(
+                    iced::widget::Text::raw(if detail.is_empty() {
+                        name.clone()
+                    } else {
+                        format!("{name} · {detail}")
+                    })
+                    .size(12)
+                    .color(ink)
+                    .wrapping(iced::widget::text::Wrapping::None),
+                )
+                .clip(true)
+                .width(Length::Fill),
+            ]
+            .spacing(6)
+            .align_y(Alignment::Center);
+            if has_more {
+                head = head.push(
+                    cx.look
+                        .glyph(
+                            if open {
+                                Icon::ChevronDown
+                            } else {
+                                Icon::ChevronRight
+                            },
+                            12,
+                            theme.muted,
+                        )
+                        .boxed(12),
+                );
+            }
+            let head: Element<'a, Message> = if has_more && !id.is_empty() {
+                mouse_area(head)
+                    .on_press(Message::Remote(Event::ToggleTool(id.clone())))
+                    .interaction(iced::mouse::Interaction::Pointer)
+                    .into()
+            } else {
+                head.into()
+            };
+            let mut tool = column![head].spacing(4);
+            if open {
+                if !body.is_empty() {
+                    tool = tool.push(code_box(cx, body.clone(), 220.0));
+                }
+                if let Some((output, _)) = output.filter(|(text, _)| !text.is_empty()) {
+                    tool = tool.push(code_box(cx, output.to_owned(), 220.0));
+                }
+            }
+            tool.into()
+        }
+        // Shown with its tool.
+        Entry::Output { .. } => return None,
         Entry::Done { seconds } => {
             text(yapfast_iced_kit::i18n::tr(&format!("Done in {seconds} s")).into_owned())
                 .size(12)
                 .color(theme.muted)
                 .into()
         }
-        Entry::Denied { tools } => text(
-            yapfast_iced_kit::i18n::tr(&format!("It wanted to use: {}", tools.join(", ")))
-                .into_owned(),
-        )
-        .size(13)
-        .color(theme.danger)
-        .into(),
+        Entry::Note { text: words } => text(words.as_str()).size(12).color(theme.muted).into(),
         Entry::Error { text: words } => raw(words, theme.danger).into(),
-    }
+    })
 }
 
 /// Settings → DiscFast+'s Remote card: pairing with the home computer, the

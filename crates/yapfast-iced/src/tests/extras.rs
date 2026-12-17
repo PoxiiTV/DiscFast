@@ -104,10 +104,34 @@ pub(super) fn fill_remote(app: &mut crate::app::App) {
                 updated: 0,
             },
         ];
+        let mut working = session("s1", "DiscFast", Status::Blocked);
+        working.live = true;
+        working.context = 64_000;
+        working.doing = Some("Bash · cargo test auth".into());
+        working.asks = vec![yapfast_core::yapfast_discord::remote::Ask {
+            id: "a1".into(),
+            tool: "Bash".into(),
+            detail: "cargo test auth".into(),
+            body: "cargo test auth -- --nocapture".into(),
+        }];
+        working.todos = [
+            ("Leer cómo se valida la sesión", "completed"),
+            ("Renovar el token caducado", "completed"),
+            ("Pasar las pruebas de auth", "in_progress"),
+        ]
+        .map(
+            |(text, state)| yapfast_core::yapfast_discord::remote::Todo {
+                text: text.into(),
+                state: state.into(),
+            },
+        )
+        .to_vec();
+        let mut away = session("s3", "web-poxi", Status::Idle);
+        away.at_home = true;
         remote.sessions = vec![
-            session("s1", "DiscFast", Status::Working),
-            session("s2", "PoxiTerminal", Status::Blocked),
-            session("s3", "web-poxi", Status::Idle),
+            working,
+            session("s2", "PoxiTerminal", Status::Working),
+            away,
         ];
         remote.histories.insert(
             "s1".into(),
@@ -119,19 +143,30 @@ pub(super) fn fill_remote(app: &mut crate::app::App) {
                     text: "Voy a mirar cómo se valida la sesión al iniciar.".into(),
                 },
                 Entry::Tool {
+                    id: "t1".into(),
                     name: "Read".into(),
                     detail: "src/auth/login.rs".into(),
+                    body: String::new(),
                 },
                 Entry::Tool {
+                    id: "t2".into(),
                     name: "Edit".into(),
                     detail: "src/auth/login.rs".into(),
+                    body: "src/auth/login.rs\n- if token.expired() { return Err(Expired) }\n+ if token.expired() { token = refresh(token)?; }".into(),
+                },
+                Entry::Output {
+                    id: "t2".into(),
+                    text: "The file src/auth/login.rs has been updated.".into(),
+                    failed: false,
                 },
                 Entry::Text {
                     text: "El token caducado no se renovaba: ya lo he corregido.".into(),
                 },
                 Entry::Tool {
+                    id: "t3".into(),
                     name: "Bash".into(),
                     detail: "cargo test auth".into(),
+                    body: "cargo test auth".into(),
                 },
             ],
         );
@@ -165,7 +200,43 @@ fn the_remote_panel_asks_for_the_pin_then_shows_the_sessions() {
     remote(&mut app, Event::Unlock);
     assert!(shows(&app, "PoxiTerminal"));
     remote(&mut app, Event::Select("s1".into()));
-    assert!(shows(&app, "Stop"), "a working session can be stopped");
-    remote(&mut app, Event::Select("s2".into()));
-    assert!(shows(&app, "Allow and go on"));
+    assert!(
+        shows(&app, "Interrupt"),
+        "a working session can be interrupted"
+    );
+    assert!(shows(&app, "Always in this session"), "what it asks shows");
+    assert!(
+        shows(&app, "Pasar las pruebas de auth"),
+        "its task list shows"
+    );
+    remote(&mut app, Event::Select("s3".into()));
+    assert!(shows(
+        &app,
+        "It's in use in a terminal on your computer. What you send here goes on from there."
+    ));
+}
+
+#[test]
+fn the_remote_panel_tells_when_a_session_finishes_or_asks() {
+    use yapfast_core::yapfast_discord::remote::{Ask, Status};
+    let (mut app, _folder) = preview();
+    fill_remote(&mut app);
+    assert!(
+        crate::remote_panel::due(&mut app).is_empty(),
+        "nothing at the first look"
+    );
+    // Changed as the backend would, not yet looked at.
+    {
+        let sessions = &mut app.client.app.state.remote.sessions;
+        sessions[1].status = Status::Idle;
+        sessions[2].asks.push(Ask {
+            id: "a2".into(),
+            tool: "Write".into(),
+            ..Ask::default()
+        });
+    }
+    let alerts = crate::remote_panel::due(&mut app);
+    let said: Vec<&str> = alerts.iter().map(|alert| alert.body.as_str()).collect();
+    assert_eq!(said, ["It finished.", "It wants to use Write"]);
+    assert!(crate::remote_panel::due(&mut app).is_empty(), "told once");
 }

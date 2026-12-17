@@ -147,11 +147,12 @@ fn main() -> Result<()> {
     #[cfg(feature = "discord")]
     if arguments.first().is_some_and(|argument| argument == "--agent") {
         let root = match arguments.as_slice() {
-            [_, flag, path] if flag == "--data-dir" => std::path::PathBuf::from(path),
+            [_, flag, path, ..] if flag == "--data-dir" => std::path::PathBuf::from(path),
             _ => yapfast_core::default_directory()?,
         };
+        let replace = arguments.iter().any(|argument| argument == "--replace");
         logging::init();
-        return yapfast_core::yapfast_discord::remote::agent::run(root);
+        return yapfast_core::yapfast_discord::remote::agent::run(root, replace);
     }
     let window = match arguments.as_slice() {
         [] => Some((None, false)),

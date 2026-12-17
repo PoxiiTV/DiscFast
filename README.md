@@ -4,7 +4,7 @@
 
 <br />
 
-![Versión](https://img.shields.io/badge/versión-0.7.1-fb7185?style=flat-square&labelColor=150f14)
+![Versión](https://img.shields.io/badge/versión-0.8.0-fb7185?style=flat-square&labelColor=150f14)
 ![Plataforma](https://img.shields.io/badge/Windows%20%7C%20Linux-x64-5fd7ff?style=flat-square&labelColor=150f14)
 ![Idioma](https://img.shields.io/badge/idioma-castellano-ffb454?style=flat-square&labelColor=150f14)
 ![NitroFAST](https://img.shields.io/badge/NitroFAST-incluido-a06bff?style=flat-square&labelColor=150f14)
@@ -92,8 +92,16 @@ pide tu **PIN**. El nombre del panel lo eliges tú.
 2. En **Control remoto → Controlar tu ordenador**, escribe el código y pulsa **Emparejar**.
 3. Aparece un icono de robot en la lista de servidores: ese es tu panel.
 
-Desde el panel puedes elegir cualquier carpeta dentro de las que permitas, **retomar** una sesión
-que empezaste en casa, o copiar el comando para **continuar en casa** una sesión del panel.
+**Qué puedes hacer desde el panel:**
+- Escribirle **aunque esté trabajando** (lo lee en la tarea en curso) e **interrumpirle** sin cerrar la sesión.
+- **Permitir o denegar** al momento lo que pide, viendo el comando o el cambio exacto, o permitirlo para toda la sesión.
+- Ver la conversación **entera**, con cada herramienta desplegable y su resultado, su **lista de tareas**, el contexto usado y los **cambios** de la carpeta (git).
+- Cambiar el **modo** (solo leer, preguntar antes, editar, todo) y el **modelo** sobre la marcha, y compactar la conversación.
+- Elegir cualquier carpeta de las permitidas, **retomar** una sesión empezada en casa y recibir un **aviso** cuando termina o pide permiso.
+
+**Nunca se pierde nada:** cada sesión es una sesión normal de Claude Code. En casa, `claude --continue`
+(o `claude --resume`) sigue justo donde lo dejaste desde fuera, y al revés. Lo que mandes con el PC
+apagado se hace cuando vuelve a encenderse (hasta un día después).
 
 > El agente no abre puertos: solo se conecta a Discord. Apagado no consume nada. Cada
 > persona necesita su propia cuenta de Claude Code.
@@ -160,7 +168,9 @@ about **30 MB of RAM** against ~700 MB for the official app, and a Spanish inter
 - **Radio and Spotify**: a mini player above your card with hundreds of Spanish radio stations
   (search and favourites) and controls for your Spotify (Premium needed to control it).
 - **Claude Code remote control**: drive the Claude Code sessions on your home computer from any
-  DiscFast, end-to-end encrypted through a Discord bot of your own, behind your PIN.
+  DiscFast, end-to-end encrypted through a Discord bot of your own, behind your PIN. Write to it
+  while it works, answer its permission requests, interrupt it, switch mode and model, see the whole
+  conversation, its tasks and its git changes; `claude --continue` at home goes on from there.
 - **Discord's original sounds** with one button, downloaded from Discord on your PC.
 - **Themes** with an app icon in each theme's colour, signed **auto-updates** from this
   repository, sandboxed **plugins**, and **no telemetry**.

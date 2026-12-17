@@ -1040,6 +1040,9 @@ impl App {
         for alert in crate::friend_alerts::due(self) {
             tasks.push(self.alert(alert));
         }
+        for alert in crate::remote_panel::due(self) {
+            tasks.push(self.alert(alert));
+        }
         if let Some(bytes) = self.client.take_copied_picture() {
             desktop::desktop().copy_picture(bytes);
         }
