@@ -54,6 +54,8 @@ pub struct RemoteUi {
     /// A session asked for, opened once it comes: started in this folder,
     /// or taken up by this Claude Code id.
     awaited: Option<String>,
+    /// What waits to be confirmed, as it gives more away.
+    confirming: Option<Confirm>,
     // Settings' fields.
     code: String,
     token: String,
@@ -62,6 +64,15 @@ pub struct RemoteUi {
     /// What this computer's agent last said of itself, and its folders.
     pub agent: Option<agent::State>,
     config: agent::Config,
+}
+
+/// What's confirmed before it's done.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Confirm {
+    /// What it asked, allowed for the rest of the session.
+    Always(String),
+    /// Everything, without asking.
+    Full,
 }
 
 #[derive(Clone, Debug)]
@@ -84,6 +95,10 @@ pub enum Event {
         always: bool,
     },
     SetMode(Mode),
+    /// Asks first, then does it on Confirmed, or not on Unconfirm.
+    Confirm(Confirm),
+    Confirmed,
+    Unconfirm,
     SetModel(Option<String>),
     /// Earlier lines of the conversation.
     Older,
@@ -117,6 +132,11 @@ pub enum Event {
     RemoveFolder(usize),
     StartAgent,
     StopAgent,
+    /// This computer's agent takes a pairing for ten minutes.
+    OpenPairing,
+    /// The device paired with this computer's agent is sent away.
+    Revoke,
+    CopyCode(String),
     Tick,
 }
 
@@ -158,7 +178,11 @@ pub fn update(app: &mut App, event: Event) -> Task<Message> {
             ui.wrong = false;
         }
         Event::Unlock => {
-            if app.lock.checks(&app.remote_ui.pin) {
+            let pin = app.remote_ui.pin.clone();
+            if pin.is_empty() {
+                return Task::none();
+            }
+            if app.lock.attempt(&pin) == crate::app_lock::Attempt::Opened {
                 let ui = &mut app.remote_ui;
                 ui.unlocked = true;
                 ui.pin.clear();
@@ -177,6 +201,7 @@ pub fn update(app: &mut App, event: Event) -> Task<Message> {
             ui.selected = Some(session.clone());
             ui.creating = false;
             ui.showing_changes = false;
+            ui.confirming = None;
             ask(app, Request::History { session, skip: 0 });
             return iced::widget::operation::focus(DRAFT);
         }
@@ -242,6 +267,20 @@ pub fn update(app: &mut App, event: Event) -> Task<Message> {
                 }
             };
             ask(app, request);
+        }
+        Event::Confirm(confirm) => ui.confirming = Some(confirm),
+        Event::Unconfirm => ui.confirming = None,
+        Event::Confirmed => {
+            let event = match ui.confirming.take() {
+                Some(Confirm::Always(ask)) => Event::Answer {
+                    ask,
+                    allow: true,
+                    always: true,
+                },
+                Some(Confirm::Full) => Event::SetMode(Mode::Full),
+                None => return Task::none(),
+            };
+            return update(app, event);
         }
         Event::ToggleTool(id) => {
             if !ui.open_tools.remove(&id) {
@@ -386,6 +425,18 @@ pub fn update(app: &mut App, event: Event) -> Task<Message> {
             app.layout.prefs.agent_on = false;
             agent::ask_stop(app.client.root());
         }
+        Event::OpenPairing => {
+            agent::ask_pairing(app.client.root());
+            app.remote_ui.note = None;
+        }
+        Event::Revoke => {
+            agent::ask_revoke(app.client.root());
+            app.remote_ui.note = Some((
+                "Access revoked: that device can't control this computer any more.",
+                false,
+            ));
+        }
+        Event::CopyCode(code) => return iced::clipboard::write(code),
         Event::Tick => {
             let root = app.client.root().to_owned();
             app.remote_ui.agent = agent::read_state(&root);
@@ -567,7 +618,23 @@ pub fn view<'a>(cx: Ctx<'a>) -> Option<Element<'a, Message>> {
         ]
         .spacing(12)
         .align_x(Alignment::Center);
-        if ui.wrong {
+        if cx.lock.waits() {
+            // The lock screen's wait, counted down.
+            let (until, danger) = (cx.lock.waits_until(), theme.danger);
+            lock = lock.push(
+                crate::widgets::live_text(Duration::from_secs(1), move || {
+                    let left = until.saturating_sub(yapfast_core::clock::now_ms() / 1000);
+                    yapfast_iced_kit::i18n::tr(&format!(
+                        "Too many tries. Wait {}:{:02}.",
+                        left / 60,
+                        left % 60
+                    ))
+                    .into_owned()
+                })
+                .ink(move || danger)
+                .size(13),
+            );
+        } else if ui.wrong {
             lock = lock.push(text("Wrong PIN.").size(13).color(theme.danger));
         }
         column![
@@ -1010,6 +1077,18 @@ fn new_form<'a>(cx: Ctx<'a>) -> Element<'a, Message> {
         ));
     }
     let modes = modes.wrap().vertical_spacing(4);
+    let modes: Element<'a, Message> = if ui.new_mode == Mode::Full {
+        column![
+            modes,
+            text("It will run any command without asking.")
+                .size(12)
+                .color(theme.danger)
+        ]
+        .spacing(6)
+        .into()
+    } else {
+        modes.into()
+    };
     container(
         column![
             field(
@@ -1113,11 +1192,16 @@ fn conversation<'a>(cx: Ctx<'a>, session: &'a Session) -> Element<'a, Message> {
         (Mode::Edit, "Edit files"),
         (Mode::Full, "Everything"),
     ] {
+        let event = if mode == Mode::Full && session.mode != Mode::Full {
+            Event::Confirm(Confirm::Full)
+        } else {
+            Event::SetMode(mode)
+        };
         actions = actions.push(pill(
             cx,
             words,
             session.mode == mode,
-            Message::Remote(Event::SetMode(mode)),
+            Message::Remote(event),
         ));
     }
     actions = actions.push(Space::new().width(10));
@@ -1194,6 +1278,9 @@ fn conversation<'a>(cx: Ctx<'a>, session: &'a Session) -> Element<'a, Message> {
         top = top.push(code_box(cx, changes, 160.0));
     }
     let mut foot = column![].spacing(8);
+    if let Some(confirming) = &ui.confirming {
+        foot = foot.push(confirm_card(cx, confirming));
+    }
     for ask in &session.asks {
         foot = foot.push(ask_card(cx, ask));
     }
@@ -1381,6 +1468,66 @@ fn code_box<'a>(cx: Ctx<'a>, words: String, height: f32) -> Element<'a, Message>
     .into()
 }
 
+/// What gives more away, said plainly before it's done.
+fn confirm_card<'a>(cx: Ctx<'a>, confirming: &Confirm) -> Element<'a, Message> {
+    let theme = cx.look.theme;
+    let (said, yes) = match confirming {
+        Confirm::Always(_) => (
+            "It won't ask again for this in the session. Allow it always?",
+            "Yes, always",
+        ),
+        Confirm::Full => (
+            "Everything: it runs any command on your computer without asking, outside the allowed folders too.",
+            "Yes, everything",
+        ),
+    };
+    container(
+        column![
+            row![
+                cx.look
+                    .glyph(Icon::TriangleAlert, 16, theme.danger)
+                    .boxed(16),
+                text(said).size(13).color(theme.text).width(Length::Fill),
+            ]
+            .spacing(8)
+            .align_y(Alignment::Center),
+            row![
+                Space::new().width(Length::Fill),
+                action(
+                    theme,
+                    "Cancel",
+                    Kind::Ghost,
+                    Some(Message::Remote(Event::Unconfirm))
+                ),
+                action(
+                    theme,
+                    yes,
+                    Kind::Danger,
+                    Some(Message::Remote(Event::Confirmed))
+                ),
+            ]
+            .spacing(8)
+            .align_y(Alignment::Center),
+        ]
+        .spacing(10),
+    )
+    .padding(12)
+    .width(Length::Fill)
+    .style({
+        let (ground, edge) = (theme.raised, theme.danger);
+        move |_| iced::widget::container::Style {
+            background: Some(ground.into()),
+            border: iced::Border {
+                color: edge,
+                width: 1.0,
+                radius: 10.0.into(),
+            },
+            ..Default::default()
+        }
+    })
+    .into()
+}
+
 /// What it asks to be allowed, and the three answers.
 fn ask_card<'a>(cx: Ctx<'a>, ask: &'a Ask) -> Element<'a, Message> {
     let theme = cx.look.theme;
@@ -1420,7 +1567,9 @@ fn ask_card<'a>(cx: Ctx<'a>, ask: &'a Ask) -> Element<'a, Message> {
                 theme,
                 "Always in this session",
                 Kind::Plain,
-                answer(true, true)
+                Some(Message::Remote(Event::Confirm(Confirm::Always(
+                    ask.id.clone()
+                )))),
             ),
             Space::new().width(Length::Fill),
             action(theme, "Refuse", Kind::Danger, answer(false, false)),
@@ -1716,12 +1865,9 @@ pub fn settings<'a>(cx: &Ctx<'a>) -> Element<'a, Message> {
         Some(state) if state.state == "online" && state.paired => {
             yapfast_iced_kit::i18n::tr("Running and paired.").into_owned()
         }
-        Some(state) if state.state == "online" => match &state.pairing {
-            Some(code) => {
-                yapfast_iced_kit::i18n::tr(&format!("Running. Pairing code: {code}")).into_owned()
-            }
-            None => yapfast_iced_kit::i18n::tr("Running.").into_owned(),
-        },
+        Some(state) if state.state == "online" => {
+            yapfast_iced_kit::i18n::tr("Running.").into_owned()
+        }
         Some(state) if state.state == "starting" => {
             yapfast_iced_kit::i18n::tr("Connecting…").into_owned()
         }
@@ -1756,6 +1902,88 @@ pub fn settings<'a>(cx: &Ctx<'a>) -> Element<'a, Message> {
         .spacing(8)
         .align_y(Alignment::Center),
     );
+    // Who may control this computer: pairing only when asked for here, and
+    // the paired device sent away at once.
+    if let Some(state) = state.as_ref().filter(|state| state.state == "online") {
+        let line: Element<'a, Message> = if state.paired {
+            row![
+                text("A device can control this computer.")
+                    .size(13)
+                    .color(theme.secondary)
+                    .width(Length::Fill),
+                action(
+                    theme,
+                    "Revoke access",
+                    Kind::Danger,
+                    Some(Message::Remote(Event::Revoke)),
+                ),
+            ]
+            .spacing(8)
+            .align_y(Alignment::Center)
+            .into()
+        } else if let Some(code) = &state.pairing {
+            let until = state.pairing_until.unwrap_or(0);
+            let muted = theme.muted;
+            column![
+                text("Type this code in the DiscFast that will control it:")
+                    .size(13)
+                    .color(theme.secondary),
+                row![
+                    iced::widget::Text::raw(code.clone())
+                        .size(24)
+                        .font(iced::Font::MONOSPACE)
+                        .color(theme.text)
+                        .width(Length::Fill),
+                    action(
+                        theme,
+                        "Copy",
+                        Kind::Ghost,
+                        Some(Message::Remote(Event::CopyCode(code.clone()))),
+                    ),
+                ]
+                .spacing(8)
+                .align_y(Alignment::Center),
+                crate::widgets::live_text(Duration::from_secs(1), move || {
+                    let left = until.saturating_sub(yapfast_core::clock::now_ms() / 1000);
+                    yapfast_iced_kit::i18n::tr(&format!(
+                        "It works for {}:{:02} more, once.",
+                        left / 60,
+                        left % 60
+                    ))
+                    .into_owned()
+                })
+                .ink(move || muted)
+                .size(12),
+            ]
+            .spacing(6)
+            .into()
+        } else {
+            row![
+                text(if state.pairing_refused {
+                    "Pairing closed after too many wrong codes."
+                } else {
+                    "No device can control this computer."
+                })
+                .size(13)
+                .color(if state.pairing_refused {
+                    theme.danger
+                } else {
+                    theme.secondary
+                })
+                .width(Length::Fill),
+                action(
+                    theme,
+                    "Pair a device",
+                    Kind::Primary,
+                    Some(Message::Remote(Event::OpenPairing)),
+                ),
+            ]
+            .spacing(8)
+            .align_y(Alignment::Center)
+            .into()
+        };
+        host = host.push(line);
+    }
     if let Some(bot) = state.as_ref().and_then(|state| state.bot.clone()) {
         host = host.push(
             row![

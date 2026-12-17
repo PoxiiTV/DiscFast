@@ -240,3 +240,56 @@ fn the_remote_panel_tells_when_a_session_finishes_or_asks() {
     assert_eq!(said, ["It finished.", "It wants to use Write"]);
     assert!(crate::remote_panel::due(&mut app).is_empty(), "told once");
 }
+
+#[test]
+fn the_remote_panels_pin_waits_after_wrong_ones_as_the_lock_does() {
+    use crate::{app::Message, remote_panel::Event};
+    let (mut app, _folder) = preview();
+    app.layout.prefs.app_pin = Some(yapfast_core::app_lock::seal("2468"));
+    crate::app_lock::start(&mut app);
+    let _ = app.update(Message::Lock(crate::app_lock::Event::Type("2468".into())));
+    fill_remote(&mut app);
+    let remote = |app: &mut crate::app::App, event| {
+        let _ = app.update(Message::Remote(event));
+    };
+    remote(&mut app, Event::Open);
+    for _ in 0..5 {
+        remote(&mut app, Event::Pin("1111".into()));
+        remote(&mut app, Event::Unlock);
+    }
+    assert!(app.lock.waits(), "five wrong PINs make it wait");
+    remote(&mut app, Event::Pin("2468".into()));
+    remote(&mut app, Event::Unlock);
+    assert!(
+        !shows(&app, "PoxiTerminal"),
+        "not even the right PIN opens it while it waits"
+    );
+}
+
+#[test]
+fn allowing_always_or_everything_is_confirmed_first() {
+    use crate::{
+        app::Message,
+        remote_panel::{Confirm, Event},
+    };
+    let (mut app, _folder) = preview();
+    app.layout.prefs.app_pin = Some(yapfast_core::app_lock::seal("2468"));
+    crate::app_lock::start(&mut app);
+    let _ = app.update(Message::Lock(crate::app_lock::Event::Type("2468".into())));
+    fill_remote(&mut app);
+    let remote = |app: &mut crate::app::App, event| {
+        let _ = app.update(Message::Remote(event));
+    };
+    remote(&mut app, Event::Open);
+    remote(&mut app, Event::Pin("2468".into()));
+    remote(&mut app, Event::Unlock);
+    remote(&mut app, Event::Select("s1".into()));
+    remote(&mut app, Event::Confirm(Confirm::Full));
+    assert!(shows(&app, "Yes, everything"));
+    remote(&mut app, Event::Unconfirm);
+    assert!(!shows(&app, "Yes, everything"));
+    remote(&mut app, Event::Confirm(Confirm::Always("a1".into())));
+    assert!(shows(&app, "Yes, always"));
+    remote(&mut app, Event::Confirmed);
+    assert!(!shows(&app, "Yes, always"), "done once confirmed");
+}

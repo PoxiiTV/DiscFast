@@ -497,8 +497,31 @@ impl Paired {
             .decrypt(Nonce::from_slice(nonce), sealed)
             .ok()?;
         let stamped: Stamped<T> = serde_json::from_slice(&unsqueeze(&plain)?).ok()?;
-        (now_ms().abs_diff(stamped.at) <= max_age).then_some(stamped.body)
+        if now_ms().abs_diff(stamped.at) > max_age {
+            return None;
+        }
+        // Each sealed message is taken once: one sent again is refused.
+        let nonce: [u8; 12] = nonce.try_into().ok()?;
+        first_time(nonce, stamped.at).then_some(stamped.body)
     }
+}
+
+/// The sealed messages opened in the last day, by their nonce, which no two
+/// share: a day is as long as one is opened.
+static OPENED: std::sync::Mutex<Option<HashMap<[u8; 12], u64>>> = std::sync::Mutex::new(None);
+
+/// Whether the message sealed with `nonce` at `at` wasn't opened before;
+/// it's noted as opened.
+fn first_time(nonce: [u8; 12], at: u64) -> bool {
+    let mut opened = OPENED
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let opened = opened.get_or_insert_with(HashMap::new);
+    if opened.len() > 4_096 {
+        let day_ago = now_ms().saturating_sub(25 * 60 * 60 * 1000);
+        opened.retain(|_, at| *at > day_ago);
+    }
+    opened.insert(nonce, at).is_none()
 }
 
 /// What marks a squeezed message: JSON itself starts with `{`.
@@ -741,6 +764,21 @@ mod tests {
         }
         assert_eq!(whole, Some(reply));
         assert_eq!(unsqueeze(b"{}").as_deref(), Some(&b"{}"[..]));
+    }
+
+    #[test]
+    fn a_sealed_message_sent_again_is_refused() {
+        let (mine, theirs) = paired_both();
+        let messages = mine.seal(&Request::State);
+        assert_eq!(
+            Gathering::default().take::<Request>(&theirs, &messages[0]),
+            Some(Request::State)
+        );
+        assert_eq!(
+            Gathering::default().take::<Request>(&theirs, &messages[0]),
+            None,
+            "the same message again"
+        );
     }
 
     #[test]

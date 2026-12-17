@@ -61,6 +61,15 @@ pub enum Event {
     Remove,
 }
 
+/// What [`Lock::attempt`] made of a PIN.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Attempt {
+    Opened,
+    Wrong,
+    /// Too many wrong: nothing opens until the wait ends.
+    Wait,
+}
+
 /// Now, in Unix seconds.
 fn now() -> u64 {
     yapfast_core::clock::now_ms() / 1000
@@ -83,12 +92,38 @@ impl Lock {
         self.left() > 0
     }
 
-    /// Whether `pin` is the PIN, for what asks it besides the lock screen
-    /// (the remote control's panel); false with none set.
-    pub fn checks(&self, pin: &str) -> bool {
-        self.kept
-            .as_ref()
-            .is_some_and(|kept| opens(&kept.sealed, pin))
+    /// The PIN tried for what asks it besides the lock screen (the remote
+    /// control's panel): a wrong one counts as the lock screen's do, so
+    /// every fifth makes both wait longer, and nothing is tried meanwhile.
+    pub fn attempt(&mut self, pin: &str) -> Attempt {
+        if self.waits() {
+            return Attempt::Wait;
+        }
+        let Some(kept) = self.kept.as_mut() else {
+            return Attempt::Wrong;
+        };
+        if opens(&kept.sealed, pin) {
+            kept.fails = 0;
+            kept.until = 0;
+            save(Some(kept));
+            return Attempt::Opened;
+        }
+        kept.fails += 1;
+        let wait = wait_after(kept.fails);
+        if wait > 0 {
+            kept.until = now() + wait;
+        }
+        save(Some(kept));
+        if wait > 0 {
+            Attempt::Wait
+        } else {
+            Attempt::Wrong
+        }
+    }
+
+    /// When the wait after too many wrong PINs ends, in Unix seconds.
+    pub fn waits_until(&self) -> u64 {
+        self.kept.as_ref().map_or(0, |kept| kept.until)
     }
 
     #[cfg(test)]

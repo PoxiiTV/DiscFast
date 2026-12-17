@@ -64,6 +64,10 @@ const AT_HOME: Duration = Duration::from_secs(90);
 const OUTPUT: usize = 2_000;
 /// The same, in a History, which carries many.
 const OUTPUT_IN_HISTORY: usize = 600;
+/// How long pairing stays open once asked for at the computer.
+const PAIRING_OPEN: Duration = Duration::from_secs(10 * 60);
+/// Wrong codes that close pairing until it's asked for again.
+const PAIRING_TRIES: u32 = 5;
 /// Windows' CREATE_NO_WINDOW: Claude Code and git run without a console.
 #[cfg(windows)]
 const NO_WINDOW: u32 = 0x0800_0000;
@@ -82,9 +86,15 @@ pub struct Config {
 pub struct State {
     /// `starting`, `online`, `offline` or `error`.
     pub state: String,
-    /// The code to type in DiscFast, while it isn't paired.
+    /// The code to type in DiscFast, while pairing is open.
     #[serde(default)]
     pub pairing: Option<String>,
+    /// When pairing closes, in Unix seconds, while it's open.
+    #[serde(default)]
+    pub pairing_until: Option<u64>,
+    /// Pairing closed after too many wrong codes.
+    #[serde(default)]
+    pub pairing_refused: bool,
     #[serde(default)]
     pub paired: bool,
     #[serde(default)]
@@ -153,6 +163,16 @@ fn write_state(data: &Path, state: &State) {
 /// Asks a running agent to end.
 pub fn ask_stop(data: &Path) {
     let _ = std::fs::write(folder(data).join("stop"), b"stop");
+}
+
+/// Asks a running agent to take a pairing for the next ten minutes.
+pub fn ask_pairing(data: &Path) {
+    let _ = std::fs::write(folder(data).join("pair"), b"pair");
+}
+
+/// Asks a running agent to forget the device paired with it, at once.
+pub fn ask_revoke(data: &Path) {
+    let _ = std::fs::write(folder(data).join("revoke"), b"revoke");
 }
 
 /// The bot's user id, which a token's first part spells in base64.
@@ -229,6 +249,10 @@ struct Agent {
     live: HashMap<String, Live>,
     paired: Option<Paired>,
     digits: String,
+    /// Until when a pairing is taken, while asked for at the computer.
+    pairing_until: Option<Instant>,
+    /// Wrong codes tried since pairing opened.
+    pairing_fails: u32,
     bot: String,
     outbox: mpsc::UnboundedSender<Outgoing>,
     /// Each Claude Code started gets the next, so what one that ended says
@@ -284,11 +308,16 @@ async fn main(data: PathBuf) -> Result<()> {
         live: HashMap::new(),
         paired,
         digits,
+        pairing_until: None,
+        pairing_fails: 0,
         bot: bot.clone(),
         outbox,
         data: data.clone(),
         started: 0,
     }));
+    for asked in ["pair", "revoke"] {
+        let _ = std::fs::remove_file(folder(&data).join(asked));
+    }
     // Nothing runs yet: what was at work when it last ended isn't.
     {
         let mut agent = lock(&agent);
@@ -310,6 +339,7 @@ async fn main(data: PathBuf) -> Result<()> {
         .build()?;
     tokio::spawn(sender(agent.clone(), http.clone(), token.clone(), outgoing));
     tokio::spawn(keeper(agent.clone()));
+    tokio::spawn(asked(agent.clone()));
     let stop = folder(&data).join("stop");
     let mut backoff = 1;
     loop {
@@ -337,6 +367,63 @@ async fn main(data: PathBuf) -> Result<()> {
     }
 }
 
+/// Whether a pairing is taken now: none yet, asked for at the computer in
+/// the last ten minutes, and not closed by wrong codes.
+fn pairing_open(agent: &Agent) -> bool {
+    agent.paired.is_none()
+        && agent.pairing_fails < PAIRING_TRIES
+        && agent
+            .pairing_until
+            .is_some_and(|until| Instant::now() < until)
+}
+
+/// What the computer's DiscFast asks of the agent, by the files it leaves:
+/// `pair` opens pairing for ten minutes, with new digits; `revoke` forgets
+/// the device paired, which can then do nothing. Pairing that ran out is
+/// told closed.
+async fn asked(agent: Shared) {
+    let data = lock(&agent).data.clone();
+    let (pair, revoke) = (folder(&data).join("pair"), folder(&data).join("revoke"));
+    let mut was_open = false;
+    loop {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        if revoke.exists() {
+            let _ = std::fs::remove_file(&revoke);
+            if crate::token::set_discfast_secret(AGENT_PAIRING, None).is_ok() {
+                let mut shared = lock(&agent);
+                shared.paired = None;
+                for (_, mut live) in shared.live.drain() {
+                    let _ = live.child.start_kill();
+                }
+                for session in &mut shared.sessions {
+                    session.live = false;
+                    session.asks.clear();
+                    session.doing = None;
+                }
+                save_sessions(&shared);
+            }
+            tell_state(&agent, "online", None);
+        }
+        if pair.exists() {
+            let _ = std::fs::remove_file(&pair);
+            {
+                let mut shared = lock(&agent);
+                if shared.paired.is_none() {
+                    shared.digits = new_digits();
+                    shared.pairing_fails = 0;
+                    shared.pairing_until = Some(Instant::now() + PAIRING_OPEN);
+                }
+            }
+            tell_state(&agent, "online", None);
+        }
+        let open = pairing_open(&lock(&agent));
+        if was_open && !open {
+            tell_state(&agent, "online", None);
+        }
+        was_open = open;
+    }
+}
+
 async fn wait_for(file: &Path) {
     while !file.exists() {
         tokio::time::sleep(Duration::from_secs(1)).await;
@@ -346,11 +433,18 @@ async fn wait_for(file: &Path) {
 fn tell_state(agent: &Shared, state: &str, error: Option<String>) {
     let agent = lock(agent);
     let paired = agent.paired.is_some();
+    let open = pairing_open(&agent);
+    let until = agent
+        .pairing_until
+        .filter(|_| open)
+        .map(|until| now_ms() / 1000 + until.saturating_duration_since(Instant::now()).as_secs());
     write_state(
         &agent.data,
         &State {
             state: state.into(),
-            pairing: (!paired).then(|| pairing_code(&agent.bot, &agent.digits)),
+            pairing: open.then(|| pairing_code(&agent.bot, &agent.digits)),
+            pairing_until: until,
+            pairing_refused: !paired && agent.pairing_fails >= PAIRING_TRIES,
             paired,
             error,
             pid: std::process::id(),
@@ -504,6 +598,9 @@ fn on_message(agent: &Shared, message: &Value, gathering: &mut Gathering) {
         // A pairing offer, while there's no pairing, checked against the
         // digits shown; a wrong one changes them, so they can't be guessed.
         None if text.starts_with("DFR1:P:") => {
+            if !pairing_open(&lock(agent)) {
+                return;
+            }
             let digits = lock(agent).digits.clone();
             match answer(text, &digits) {
                 Some((reply, key)) => {
@@ -518,6 +615,7 @@ fn on_message(agent: &Shared, message: &Value, gathering: &mut Gathering) {
                     }
                     let mut shared = lock(agent);
                     shared.paired = Some(paired);
+                    shared.pairing_until = None;
                     let _ = shared.outbox.send(Outgoing::Raw {
                         channel: channel.to_owned(),
                         text: reply,
@@ -530,7 +628,11 @@ fn on_message(agent: &Shared, message: &Value, gathering: &mut Gathering) {
                     send_state(agent);
                 }
                 None => {
-                    lock(agent).digits = new_digits();
+                    {
+                        let mut shared = lock(agent);
+                        shared.digits = new_digits();
+                        shared.pairing_fails += 1;
+                    }
                     tell_state(
                         agent,
                         "online",
@@ -1770,6 +1872,8 @@ mod tests {
                 live: HashMap::new(),
                 paired: None,
                 digits: String::new(),
+                pairing_until: None,
+                pairing_fails: 0,
                 bot: String::new(),
                 outbox,
                 started: 0,
@@ -1851,6 +1955,35 @@ mod tests {
                 let _ = live.child.start_kill();
             }
         });
+    }
+
+    #[test]
+    fn pairing_is_taken_only_when_asked_for_and_until_wrong_codes() {
+        let (outbox, _out) = mpsc::unbounded_channel();
+        let mut agent = Agent {
+            data: PathBuf::new(),
+            config: Config::default(),
+            sessions: Vec::new(),
+            live: HashMap::new(),
+            paired: None,
+            digits: "123456".into(),
+            pairing_until: None,
+            pairing_fails: 0,
+            bot: String::new(),
+            outbox,
+            started: 0,
+        };
+        assert!(!pairing_open(&agent), "not until asked for");
+        agent.pairing_until = Some(Instant::now() + PAIRING_OPEN);
+        assert!(pairing_open(&agent));
+        agent.pairing_fails = PAIRING_TRIES;
+        assert!(!pairing_open(&agent), "closed by wrong codes");
+        agent.pairing_fails = 0;
+        agent.pairing_until = Some(Instant::now() - Duration::from_secs(1));
+        assert!(!pairing_open(&agent), "closed once it ran out");
+        agent.pairing_until = Some(Instant::now() + PAIRING_OPEN);
+        agent.paired = Some(Paired::new("me".into(), "dm".into(), [1; 32]));
+        assert!(!pairing_open(&agent), "never while paired");
     }
 
     #[test]

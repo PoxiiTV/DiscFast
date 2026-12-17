@@ -271,6 +271,12 @@ fn capturas() {
     remote(&mut app, crate::remote_panel::Event::Unlock);
     remote(&mut app, crate::remote_panel::Event::Select("s1".into()));
     save(&app, "remoto.png");
+    remote(
+        &mut app,
+        crate::remote_panel::Event::Confirm(crate::remote_panel::Confirm::Full),
+    );
+    save(&app, "remoto-confirmar.png");
+    remote(&mut app, crate::remote_panel::Event::Unconfirm);
     remote(&mut app, crate::remote_panel::Event::Creating);
     remote(
         &mut app,
@@ -280,6 +286,25 @@ fn capturas() {
     remote(&mut app, crate::remote_panel::Event::Taking);
     save(&app, "remoto-retomar.png");
     remote(&mut app, crate::remote_panel::Event::Close);
+    // The home side: pairing open for a while after asking for it.
+    let opened = app.remote_ui.agent.take();
+    app.remote_ui.agent = Some(yapfast_core::yapfast_discord::remote::agent::State {
+        state: "online".into(),
+        pairing: Some("482913".into()),
+        pairing_until: Some(yapfast_core::yapfast_discord::remote::now_ms() / 1000 + 540),
+        ..Default::default()
+    });
+    let _ = app.update(crate::app::settings(crate::settings::Event::Open(
+        crate::settings::Section::DiscFastPlus,
+    )));
+    let frame = app.shell.frame;
+    app.shell.frame = iced::Size::new(1280.0, 4200.0);
+    crate::window_bar::fit_window(&mut app);
+    save(&app, "remoto-emparejar.png");
+    app.shell.frame = frame;
+    crate::window_bar::fit_window(&mut app);
+    app.remote_ui.agent = opened;
+    let _ = app.update(crate::app::settings(crate::settings::Event::Close));
     // The mini player above the card: folded, the radio, then Spotify.
     super::change(&mut app, |state| {
         use yapfast_core::yapfast_discord::radio::Station;

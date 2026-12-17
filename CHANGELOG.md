@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.8.1
+
+### 🇪🇸 Español
+- **Control remoto más privado**: nadie más puede hacerse con el acceso a tu PC.
+  - **Emparejar solo cuando tú quieras**: en casa pulsa **Emparejar un dispositivo** y el código vale **10 minutos** y una sola vez; con 5 códigos erróneos se cierra.
+  - **Revocar acceso**: un botón en casa echa al dispositivo emparejado al instante y cierra sus sesiones.
+  - **El PIN del panel** comparte las esperas del bloqueo: tras varios fallos hay que esperar, cada vez más.
+  - **Sin reenvíos**: cada mensaje cifrado se acepta una sola vez, así que copiar uno viejo no sirve de nada.
+  - **Confirmación** antes de permitir algo **siempre** en una sesión y antes de pasar al modo **Todo**.
+
+### 🇬🇧 English
+- **More private remote control**: nobody else can take over access to your PC.
+  - **Pair only when you want**: at home press **Pair a device** and the code works for **10 minutes**, once; 5 wrong codes close it.
+  - **Revoke access**: a button at home cuts the paired device off at once and closes its sessions.
+  - **The panel's PIN** shares the lock's waits: after a few wrong tries you have to wait, longer each time.
+  - **No replays**: each encrypted message is accepted only once, so copying an old one does nothing.
+  - **Confirmation** before allowing something **always** in a session and before switching to **Everything** mode.
+
 ## v0.8.0
 
 ### 🇪🇸 Español

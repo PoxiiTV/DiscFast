@@ -4,7 +4,7 @@
 
 <br />
 
-![Versión](https://img.shields.io/badge/versión-0.8.0-fb7185?style=flat-square&labelColor=150f14)
+![Versión](https://img.shields.io/badge/versión-0.8.1-fb7185?style=flat-square&labelColor=150f14)
 ![Plataforma](https://img.shields.io/badge/Windows%20%7C%20Linux-x64-5fd7ff?style=flat-square&labelColor=150f14)
 ![Idioma](https://img.shields.io/badge/idioma-castellano-ffb454?style=flat-square&labelColor=150f14)
 ![NitroFAST](https://img.shields.io/badge/NitroFAST-incluido-a06bff?style=flat-square&labelColor=150f14)
@@ -85,7 +85,7 @@ pide tu **PIN**. El nombre del panel lo eliges tú.
 2. Crea un bot en [discord.com/developers](https://discord.com/developers/applications) → *New Application* → *Bot* → *Reset Token*, y copia el token.
 3. En DiscFast: **Ajustes → DiscFast+ → Control remoto → Este ordenador**: pega el token, añade las carpetas en las que puede trabajar y pulsa **Activar**.
 4. Pulsa **Invitar el bot** y añádelo a un servidor tuyo (puede ser uno vacío solo para ti).
-5. Te sale un **código de emparejamiento**.
+5. Pulsa **Emparejar un dispositivo**: te sale un **código** que vale **10 minutos** y una sola vez (con 5 códigos erróneos se cierra).
 
 **En el DiscFast desde el que lo quieras controlar:**
 1. Pon un PIN en **Ajustes → DiscFast+ → Bloqueo con PIN**.
@@ -102,6 +102,11 @@ pide tu **PIN**. El nombre del panel lo eliges tú.
 **Nunca se pierde nada:** cada sesión es una sesión normal de Claude Code. En casa, `claude --continue`
 (o `claude --resume`) sigue justo donde lo dejaste desde fuera, y al revés. Lo que mandes con el PC
 apagado se hace cuando vuelve a encenderse (hasta un día después).
+
+**Privado de verdad:** solo se empareja mientras el código está abierto en casa, cada mensaje
+cifrado se acepta una sola vez, el PIN del panel tiene las mismas esperas que el bloqueo tras
+fallar, y **Revocar acceso** en casa echa al dispositivo emparejado al instante. Permitir
+**siempre** o pasar al modo **Todo** pide confirmación.
 
 > El agente no abre puertos: solo se conecta a Discord. Apagado no consume nada. Cada
 > persona necesita su propia cuenta de Claude Code.
@@ -171,6 +176,8 @@ about **30 MB of RAM** against ~700 MB for the official app, and a Spanish inter
   DiscFast, end-to-end encrypted through a Discord bot of your own, behind your PIN. Write to it
   while it works, answer its permission requests, interrupt it, switch mode and model, see the whole
   conversation, its tasks and its git changes; `claude --continue` at home goes on from there.
+  Pairing only opens for 10 minutes when you ask for it at home, each message is accepted once, and
+  **Revoke access** cuts the paired device off at once.
 - **Discord's original sounds** with one button, downloaded from Discord on your PC.
 - **Themes** with an app icon in each theme's colour, signed **auto-updates** from this
   repository, sandboxed **plugins**, and **no telemetry**.
