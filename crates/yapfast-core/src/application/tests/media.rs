@@ -599,8 +599,16 @@ fn the_viewer_steps_through_the_channels_pictures() {
     app.dispatch(Action::StepImage(1));
     assert_eq!(shown(&app), Some(("e:3".into(), 0)), "the next message's");
     app.dispatch(Action::StepImage(-1));
-    assert_eq!(shown(&app), Some(("e:1".into(), 1)), "back to the last before");
+    assert_eq!(
+        shown(&app),
+        Some(("e:1".into(), 1)),
+        "back to the last before"
+    );
     app.dispatch(Action::StepImage(1));
     app.dispatch(Action::StepImage(1));
-    assert_eq!(shown(&app), Some(("e:3".into(), 0)), "the channel's end wraps in place");
+    assert_eq!(
+        shown(&app),
+        Some(("e:3".into(), 0)),
+        "the channel's end wraps in place"
+    );
 }

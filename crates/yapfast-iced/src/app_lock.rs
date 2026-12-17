@@ -83,6 +83,14 @@ impl Lock {
         self.left() > 0
     }
 
+    /// Whether `pin` is the PIN, for what asks it besides the lock screen
+    /// (the remote control's panel); false with none set.
+    pub fn checks(&self, pin: &str) -> bool {
+        self.kept
+            .as_ref()
+            .is_some_and(|kept| opens(&kept.sealed, pin))
+    }
+
     #[cfg(test)]
     pub(crate) fn sealed(&self) -> Option<String> {
         self.kept.as_ref().map(|kept| kept.sealed.clone())

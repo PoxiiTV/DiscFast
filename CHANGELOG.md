@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.6.0
+
+### 🇪🇸 Español
+- **Control remoto de Claude Code**: maneja las sesiones de Claude Code de tu ordenador de casa desde cualquier DiscFast.
+  - Ves cada sesión y su estado, le mandas instrucciones, lees sus respuestas en directo, creas sesiones nuevas en las carpetas que permitas y las paras.
+  - Tres modos por sesión: solo leer, editar archivos o todo. Si Claude se queda sin permiso para algo, un botón lo permite y continúa.
+  - **Cifrado de extremo a extremo** con un código de emparejamiento: Discord solo transporta texto ilegible. El panel pide tu **PIN** y su nombre lo eliges tú.
+  - En casa funciona el agente de DiscFast con un bot de Discord tuyo: no abre puertos y apagado no consume nada. Se configura en **Ajustes → DiscFast+ → Control remoto** (guía en el README).
+
+### 🇬🇧 English
+- **Claude Code remote control**: drive the Claude Code sessions on your home computer from any DiscFast.
+  - See each session and its state, send it instructions, read its answers live, start new sessions in the folders you allow and stop them.
+  - Three modes per session: read only, edit files or everything. When Claude is refused something, one button allows it and carries on.
+  - **End-to-end encrypted** with a pairing code: Discord only carries unreadable text. The panel asks for your **PIN**, and you name it.
+  - At home, DiscFast's agent runs with a Discord bot of yours: no open ports, and nothing used while it's off. Set it up in **Settings → DiscFast+ → Remote control** (guide in the README).
+
 ## v0.5.9
 
 ### 🇪🇸 Español

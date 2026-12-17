@@ -3864,6 +3864,27 @@ impl Discord {
         self.api.ban(guild, user, delete_seconds, reason).await
     }
 
+    /// DiscFast's remote control: the DM with its bot, opened if need be.
+    pub async fn remote_dm(&self, bot: &str) -> Result<String> {
+        self.api.open_dm(bot).await
+    }
+
+    /// DiscFast's remote control: `text` sent in its DM as it is, sealed or
+    /// a pairing's offer, notifying nobody.
+    pub async fn remote_send(&self, channel: &str, text: &str) -> Result<()> {
+        let nonce = message::nonce();
+        let sending = crate::api::Sending {
+            nonce: &nonce,
+            reply: None,
+            ping_reply: false,
+            silent: true,
+        };
+        self.api
+            .send(None, channel, text, sending, &[])
+            .await
+            .map(drop)
+    }
+
     /// Closes a DM; the DM list changes when Discord confirms it.
     pub async fn close_dm(&self, channel: &str) -> Result<()> {
         self.api.close_dm(channel).await

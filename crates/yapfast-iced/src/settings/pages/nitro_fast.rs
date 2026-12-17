@@ -99,6 +99,10 @@ impl<'a> Page<'a> {
              card counts how long you've been in the call, and right-clicking someone in a call \
              turns them up to 400%.",
         ));
+        let remote = self
+            .row(Key::RemoteControl)
+            .below(crate::remote_panel::settings(&self.cx));
+        parts.extend(self.card(Card::Remote).push(remote.view(look)).view(look));
         let set = self.cx.lock.set();
         let pin = self
             .row(Key::AppLock)

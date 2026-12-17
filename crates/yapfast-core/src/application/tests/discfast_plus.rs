@@ -163,7 +163,10 @@ fn edits_keep_what_they_said() {
 fn deleted_messages_stay() {
     let mut app = channel();
     app.dispatch(Action::KeepDeleted(true));
-    arrive(&mut app, vec![said("e:1", "hola", false), said("e:2", "adiós", false)]);
+    arrive(
+        &mut app,
+        vec![said("e:1", "hola", false), said("e:2", "adiós", false)],
+    );
     arrive(&mut app, vec![said("e:1", "hola", false)]);
     let gone = app
         .state
@@ -174,5 +177,10 @@ fn deleted_messages_stay() {
     assert!(gone.deleted && gone.body == "adiós");
     app.dispatch(Action::KeepDeleted(false));
     arrive(&mut app, vec![said("e:1", "hola", false)]);
-    assert!(app.state.messages.iter().all(|message| message.item != "e:2"));
+    assert!(
+        app.state
+            .messages
+            .iter()
+            .all(|message| message.item != "e:2")
+    );
 }

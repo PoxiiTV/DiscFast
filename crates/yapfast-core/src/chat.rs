@@ -3436,6 +3436,9 @@ pub enum DiscordCommand {
         first: usize,
         last: usize,
     },
+    /// DiscFast's remote control (`crate::remote`).
+    #[cfg(feature = "discord")]
+    Remote(crate::remote::RemoteCommand),
     /// A command a plugin's call made: carried out as any other, its HTTP
     /// requests made for the plugin, so how they meet Discord's rate limits
     /// comes back as [`Event::PluginRate`].
@@ -5302,6 +5305,9 @@ pub enum Event {
     /// completes without anything polling for it.
     #[cfg(feature = "plugins")]
     Plugin(crate::application::plugins::News),
+    /// DiscFast's remote control (`crate::remote`).
+    #[cfg(feature = "discord")]
+    Remote(crate::remote::RemoteEvent),
     /// How one Discord request made for a plugin met Discord's rate limits.
     #[cfg(feature = "plugins")]
     PluginRate {

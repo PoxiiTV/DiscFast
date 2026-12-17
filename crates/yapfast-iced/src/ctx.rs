@@ -123,6 +123,8 @@ pub struct Ctx<'a> {
     pub lock: &'a crate::app_lock::Lock,
     /// DiscFast+'s translator (`translate`).
     pub translator: &'a crate::translate::Translator,
+    /// DiscFast's remote control (`remote_panel`).
+    pub remote_ui: &'a crate::remote_panel::RemoteUi,
 }
 
 /// What shows beside and over the conversation, which the root works out

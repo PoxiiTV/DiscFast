@@ -12766,7 +12766,7 @@ checksum = "40de123dbb523ebcc00d61ec01840ad192578afc378d859f3429caa38308fad5"
 
 [[package]]
 name = "yapfast"
-version = "0.5.9"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "arboard",
@@ -12874,6 +12874,7 @@ dependencies = [
  "flate2",
  "futures-util",
  "getrandom 0.4.3",
+ "hmac 0.12.1",
  "iana-time-zone",
  "keyring",
  "libc",
@@ -12897,6 +12898,7 @@ dependencies = [
  "tracing-subscriber",
  "url",
  "webrtc-sys",
+ "x25519-dalek 2.0.1",
 ]
 
 [[package]]

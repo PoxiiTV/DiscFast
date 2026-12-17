@@ -37,6 +37,7 @@ mod translate;
 mod permissions;
 mod friend_alerts;
 mod platforms;
+mod remote_panel;
 mod arrange;
 mod away;
 mod banners;

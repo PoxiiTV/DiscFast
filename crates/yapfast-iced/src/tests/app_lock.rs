@@ -260,6 +260,21 @@ fn capturas() {
         state.messages = std::sync::Arc::new(messages);
     });
     save(&app, "registro.png");
+    // The remote control's panel, behind the PIN of the lock above.
+    super::extras::fill_remote(&mut app);
+    app.layout.prefs.app_pin = Some(yapfast_core::app_lock::seal("2468"));
+    crate::app_lock::start(&mut app);
+    let _ = app.update(Message::Lock(Event::Type("2468".into())));
+    let remote = |app: &mut App, event| {
+        let _ = app.update(Message::Remote(event));
+    };
+    remote(&mut app, crate::remote_panel::Event::Open);
+    save(&app, "remoto-pin.png");
+    remote(&mut app, crate::remote_panel::Event::Pin("2468".into()));
+    remote(&mut app, crate::remote_panel::Event::Unlock);
+    remote(&mut app, crate::remote_panel::Event::Select("s1".into()));
+    save(&app, "remoto.png");
+    remote(&mut app, crate::remote_panel::Event::Close);
     open(&mut app, Section::DiscFastPlus);
     save(&app, "discfast-plus.png");
 }

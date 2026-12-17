@@ -4,7 +4,7 @@
 
 <br />
 
-![Versión](https://img.shields.io/badge/versión-0.5.9-fb7185?style=flat-square&labelColor=150f14)
+![Versión](https://img.shields.io/badge/versión-0.6.0-fb7185?style=flat-square&labelColor=150f14)
 ![Plataforma](https://img.shields.io/badge/Windows%20%7C%20Linux-x64-5fd7ff?style=flat-square&labelColor=150f14)
 ![Idioma](https://img.shields.io/badge/idioma-castellano-ffb454?style=flat-square&labelColor=150f14)
 ![NitroFAST](https://img.shields.io/badge/NitroFAST-incluido-a06bff?style=flat-square&labelColor=150f14)
@@ -65,11 +65,34 @@ Todas las versiones y sus novedades, en **[Releases](../../releases)**.
 | 🌐 **Traductor** | Traduce cualquier mensaje con un clic, y lo que escribes antes de enviarlo. Google gratis, o DeepL con tu clave |
 | ✨ **DiscFast+** | Registro de mensajes borrados y editados, partir mensajes largos, galería con Google Lens, visor de permisos, avisos de amigos, dispositivos de cada miembro, modo fantasma y marcar todo como leído |
 | 🔒 **Bloqueo con PIN** | Si quieres, DiscFast pide un PIN al abrirse y cada vez que lo sacas de la bandeja. El PIN se guarda cifrado junto a tu sesión, y mientras está bloqueado las notificaciones no enseñan nada. En **Ajustes → DiscFast+** |
+| 🤖 **Control remoto de Claude Code** | Maneja las sesiones de Claude Code de tu PC de casa desde cualquier DiscFast, cifrado y con PIN. Mira la guía más abajo |
 | 🎨 **Temas e iconos** | Hoguera por defecto y 20 temas más (Catppuccin, Dracula, Nord, Gruvbox…). El icono de la app toma el color de cada tema |
 | 🎙️ **Voz y vídeo** | Llamadas, cámara y compartir pantalla hasta 1440p 60 fps, con supresión de ruido y codificación por la gráfica |
 | 🧩 **Plugins y temas** | Tienda con los plugins de Yapfast y los de DiscFast, como **Eliminao** (mensajes temporales), en sandbox y sin acceso a tu cuenta; y tienda de temas |
 | 🔄 **Actualizaciones firmadas** | Busca versiones nuevas en este repositorio y solo instala las firmadas con la clave de DiscFast |
 | 🛡️ **Sin telemetría** | Nada de analíticas ni informes: tu cuenta solo habla con Discord |
+
+## 🤖 Control remoto de Claude Code
+
+Maneja las sesiones de **Claude Code** de tu ordenador de casa desde cualquier DiscFast:
+ves cómo van, les mandas instrucciones, lees lo que responden, creas sesiones nuevas y las
+paras. Todo va **cifrado de extremo a extremo** (Discord solo ve texto ilegible) y el panel
+pide tu **PIN**. El nombre del panel lo eliges tú.
+
+**En el ordenador de casa** (una sola vez):
+1. Instala Claude Code e inicia sesión con tu cuenta.
+2. Crea un bot en [discord.com/developers](https://discord.com/developers/applications) → *New Application* → *Bot* → *Reset Token*, y copia el token.
+3. En DiscFast: **Ajustes → DiscFast+ → Control remoto → Este ordenador**: pega el token, añade las carpetas en las que puede trabajar y pulsa **Activar**.
+4. Pulsa **Invitar el bot** y añádelo a un servidor tuyo (puede ser uno vacío solo para ti).
+5. Te sale un **código de emparejamiento**.
+
+**En el DiscFast desde el que lo quieras controlar:**
+1. Pon un PIN en **Ajustes → DiscFast+ → Bloqueo con PIN**.
+2. En **Control remoto → Controlar tu ordenador**, escribe el código y pulsa **Emparejar**.
+3. Aparece un icono de robot en la lista de servidores: ese es tu panel.
+
+> El agente no abre puertos: solo se conecta a Discord. Apagado no consume nada. Cada
+> persona necesita su propia cuenta de Claude Code.
 
 ## ⚠️ Antes de usarlo
 
@@ -130,6 +153,8 @@ about **30 MB of RAM** against ~700 MB for the official app, and a Spanish inter
   everything as read.
 - **PIN lock**: optionally asks for a PIN when it opens and each time it comes back
   from the tray (the PIN is only stored hashed).
+- **Claude Code remote control**: drive the Claude Code sessions on your home computer from any
+  DiscFast, end-to-end encrypted through a Discord bot of your own, behind your PIN.
 - **Discord's original sounds** with one button, downloaded from Discord on your PC.
 - **Themes** with an app icon in each theme's colour, signed **auto-updates** from this
   repository, sandboxed **plugins**, and **no telemetry**.

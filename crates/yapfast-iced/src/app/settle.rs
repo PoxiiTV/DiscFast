@@ -91,6 +91,7 @@ impl App {
             toast: self.privacy.toast.as_ref(),
             lock: &self.lock,
             translator: &self.translator,
+            remote_ui: &self.remote_ui,
         }
     }
 

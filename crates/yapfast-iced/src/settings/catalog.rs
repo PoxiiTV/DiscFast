@@ -42,6 +42,7 @@ pub enum Card {
     MessageShortcuts,
     NitroFast,
     Translator,
+    Remote,
     Extras,
     Notifications,
     Language,
@@ -89,6 +90,7 @@ impl Card {
             Card::NitroFast => "NitroFAST",
             Card::Extras => "Extras",
             Card::Translator => "Translator",
+            Card::Remote => "Remote control",
             Card::Notifications => "Desktop notifications",
             Card::Language => "App language",
             Card::DateTime => "Date and time",
@@ -128,7 +130,7 @@ impl Card {
                 Section::Messages
             }
             Card::Notifications => Section::Notifications,
-            Card::NitroFast | Card::Translator | Card::Extras | Card::AppLock => {
+            Card::NitroFast | Card::Translator | Card::Remote | Card::Extras | Card::AppLock => {
                 Section::DiscFastPlus
             }
             Card::Language | Card::DateTime => Section::LanguageTime,
@@ -316,6 +318,10 @@ catalog! {
     DeepLKey in Translator: "DeepL key",
         "Optional. DeepL translates better; its free plan gives 500,000 characters a month.",
         "The key is kept with your Discord session, never in a settings file.", "api";
+    RemoteControl in Remote: "Claude Code on your computer, from here",
+        "Drive Claude Code sessions on your home computer from any DiscFast, sealed, behind your PIN.",
+        "Your computer runs DiscFast's agent with a Discord bot of yours; you need Claude Code there, with your own account.",
+        "claude code agent bot sessions";
     KeepDeleted in Extras: "Keep deleted and edited messages",
         "Deleted messages stay, in red; edited ones show what they said before. Only on your computer.",
         "", "message logger deleted edited history";

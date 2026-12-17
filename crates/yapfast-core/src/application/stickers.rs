@@ -721,8 +721,13 @@ impl Application {
         let mut effects = self.close_stickers();
         // NitroFAST: a sticker Discord wouldn't send goes as its picture's
         // link, a message of its own as the sticker would be.
-        if self.state.stickers.needs_link(&sticker.id, self.discord_nitro()) {
-            let link = crate::nitro_fast::sticker_link(&sticker.id, &sticker.name, sticker.format == GIF);
+        if self
+            .state
+            .stickers
+            .needs_link(&sticker.id, self.discord_nitro())
+        {
+            let link =
+                crate::nitro_fast::sticker_link(&sticker.id, &sticker.name, sticker.format == GIF);
             let compose = self.state.compose.get(&room).cloned();
             effects.extend(self.send_composed(room, link, compose, Vec::new()));
             return effects;

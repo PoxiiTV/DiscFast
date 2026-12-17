@@ -64,3 +64,87 @@ fn an_edited_message_shows_what_it_said_before() {
     app.remeasure();
     assert!(shows(&app, "Before it was edited:"));
 }
+
+/// A paired panel's sessions and a conversation, as an agent would have
+/// sent them.
+pub(super) fn fill_remote(app: &mut crate::app::App) {
+    use yapfast_core::yapfast_discord::remote::{Entry, Mode, Session, Status};
+    let session = |id: &str, name: &str, status| Session {
+        id: id.into(),
+        name: name.into(),
+        folder: format!("F:\\Proyectos\\{name}"),
+        mode: Mode::Edit,
+        status,
+        ..Session::default()
+    };
+    change(app, |state| {
+        let remote = &mut state.remote;
+        remote.paired = true;
+        remote.computer = "PC de casa".into();
+        remote.heard = Some(yapfast_core::yapfast_discord::remote::now_ms());
+        remote.folders = vec!["F:\\Proyectos".into()];
+        remote.sessions = vec![
+            session("s1", "DiscFast", Status::Working),
+            session("s2", "PoxiTerminal", Status::Blocked),
+            session("s3", "web-poxi", Status::Idle),
+        ];
+        remote.histories.insert(
+            "s1".into(),
+            vec![
+                Entry::You {
+                    text: "Arregla el bug del login y pasa las pruebas".into(),
+                },
+                Entry::Text {
+                    text: "Voy a mirar cómo se valida la sesión al iniciar.".into(),
+                },
+                Entry::Tool {
+                    name: "Read".into(),
+                    detail: "src/auth/login.rs".into(),
+                },
+                Entry::Tool {
+                    name: "Edit".into(),
+                    detail: "src/auth/login.rs".into(),
+                },
+                Entry::Text {
+                    text: "El token caducado no se renovaba: ya lo he corregido.".into(),
+                },
+                Entry::Tool {
+                    name: "Bash".into(),
+                    detail: "cargo test auth".into(),
+                },
+            ],
+        );
+    });
+}
+
+#[test]
+fn the_remote_panel_asks_for_the_pin_then_shows_the_sessions() {
+    use crate::{app::Message, remote_panel::Event};
+    let (mut app, _folder) = preview();
+    let remote = |app: &mut crate::app::App, event| {
+        let _ = app.update(Message::Remote(event));
+    };
+    remote(&mut app, Event::Open);
+    assert!(shows(
+        &app,
+        "Set a PIN in Settings → DiscFast+ → PIN lock first: it guards this panel."
+    ));
+    remote(&mut app, Event::Close);
+    // A PIN set, and the lock screen passed.
+    app.layout.prefs.app_pin = Some(yapfast_core::app_lock::seal("2468"));
+    crate::app_lock::start(&mut app);
+    let _ = app.update(Message::Lock(crate::app_lock::Event::Type("2468".into())));
+    fill_remote(&mut app);
+    remote(&mut app, Event::Open);
+    assert!(shows(&app, "Enter your PIN"));
+    remote(&mut app, Event::Pin("1111".into()));
+    remote(&mut app, Event::Unlock);
+    assert!(shows(&app, "Wrong PIN."));
+    remote(&mut app, Event::Pin("2468".into()));
+    remote(&mut app, Event::Unlock);
+    assert!(shows(&app, "PoxiTerminal"));
+    remote(&mut app, Event::Select("s1".into()));
+    assert!(shows(&app, "Stop"), "a working session can be stopped");
+    remote(&mut app, Event::Select("s2".into()));
+    assert!(shows(&app, "Allow and go on"));
+}

@@ -142,6 +142,17 @@ fn main() -> Result<()> {
     if cli::plugins_allowed() {
         build_info::build_plugin_helper_for_cargo_run()?;
     }
+    // DiscFast's remote-control agent: no window, the person's bot and
+    // Claude Code (`yapfast_discord::remote::agent`).
+    #[cfg(feature = "discord")]
+    if arguments.first().is_some_and(|argument| argument == "--agent") {
+        let root = match arguments.as_slice() {
+            [_, flag, path] if flag == "--data-dir" => std::path::PathBuf::from(path),
+            _ => yapfast_core::default_directory()?,
+        };
+        logging::init();
+        return yapfast_core::yapfast_discord::remote::agent::run(root);
+    }
     let window = match arguments.as_slice() {
         [] => Some((None, false)),
         [argument] if argument == "--preview" => Some((None, true)),

@@ -164,6 +164,8 @@ const ADD: &str = "+";
 const DISCOVER: &str = "discover";
 /// DiscFast+: the tile that marks everything read.
 const READ_ALL: &str = "read-all";
+/// DiscFast's remote control's tile.
+const REMOTE: &str = "remote";
 const ADD_DISC: f32 = 18.0;
 const ADD_PLUS: u32 = 14;
 const FOLDER_RADIUS: f32 = 16.0;
@@ -282,6 +284,8 @@ pub enum Event {
     Discover,
     /// DiscFast+: every unread room marked read at once (`unreads::mark_all`).
     ReadAll,
+    /// DiscFast's remote control's panel opened (`remote_panel`).
+    OpenRemote,
     /// A right click on a server, a folder or an unread DM: its menu, where
     /// the pointer was pressed.
     Menu(String, iced::Point),
@@ -342,6 +346,8 @@ pub enum Kind {
     /// DiscFast+: Mark everything as read, after Discovery while something
     /// is unread.
     ReadAll,
+    /// DiscFast's remote control, while this DiscFast is paired.
+    Remote,
 }
 
 /// One row of the rail.
@@ -442,7 +448,7 @@ impl RailItem {
             Kind::Folder { open: true, .. } => folder + label + 4.0,
             Kind::Folder { open: false, .. } => folder + label + gap,
             Kind::Nested { last, .. } => tile + label + if *last { 4.0 } else { 0.0 } + gap,
-            Kind::Server | Kind::Dm | Kind::Add | Kind::Discover | Kind::ReadAll => {
+            Kind::Server | Kind::Dm | Kind::Add | Kind::Discover | Kind::ReadAll | Kind::Remote => {
                 tile + label + gap
             }
         }
@@ -758,6 +764,22 @@ pub fn rail(app: &App, open_folders: &BTreeSet<String>) -> Vec<RailItem> {
             busy: Busy::default(),
             unavailable: false,
         });
+        if app.client.state().remote.paired {
+            items.push(RailItem {
+                id: REMOTE.into(),
+                name: crate::remote_panel::name(app.layout.prefs.remote_name.as_deref()),
+                icon: None,
+                group_icon: None,
+                kind: Kind::Remote,
+                selected: app.remote_ui.open,
+                unread: false,
+                badge: String::new(),
+                call: false,
+                media: None,
+                busy: Busy::default(),
+                unavailable: false,
+            });
+        }
         if items.iter().any(|item| item.unread) {
             items.push(RailItem {
                 id: READ_ALL.into(),
@@ -1213,6 +1235,9 @@ pub fn update(app: &mut App, event: Event) -> Task<Message> {
         Event::Join => app.client.dispatch(Action::OpenJoinServer),
         Event::Discover => app.client.dispatch(Action::OpenDiscover),
         Event::ReadAll => crate::unreads::mark_all(app),
+        Event::OpenRemote => {
+            return crate::remote_panel::update(app, crate::remote_panel::Event::Open);
+        }
         Event::Menu(id, at) => {
             return crate::place_menus::open_place_menu(app, &id, at, false);
         }
@@ -1651,7 +1676,10 @@ impl<'a> View<'a> {
                 continue;
             }
             // The text rail writes its own add and discover lines, below.
-            if matches!(item.kind, Kind::Add | Kind::Discover | Kind::ReadAll) {
+            if matches!(
+                item.kind,
+                Kind::Add | Kind::Discover | Kind::ReadAll | Kind::Remote
+            ) {
                 continue;
             }
             let (label, nested, selected, unread, badge, message) = match &item.kind {
@@ -1712,7 +1740,9 @@ impl<'a> View<'a> {
                     item.badge.as_str(),
                     Message::Rail(Event::Server(item.id.clone())),
                 ),
-                Kind::Divider | Kind::Add | Kind::Discover | Kind::ReadAll => unreachable!(),
+                Kind::Divider | Kind::Add | Kind::Discover | Kind::ReadAll | Kind::Remote => {
+                    unreachable!()
+                }
             };
             let icon = hybrid.then(|| {
                 let lit = selected || self.cx.pointed.rail.as_deref() == Some(item.id.as_str());
@@ -1781,6 +1811,19 @@ impl<'a> View<'a> {
                 "",
                 Message::Rail(Event::Discover),
             ));
+            if let Some(remote) = self.s.items.iter().find(|item| item.kind == Kind::Remote) {
+                content = content.push(self.tree_button(
+                    row_style,
+                    REMOTE.into(),
+                    String::new(),
+                    hybrid.then(|| self.text_rail_glyph(row_style, Icon::Bot, theme.secondary)),
+                    remote.name.to_lowercase(),
+                    remote.selected,
+                    false,
+                    "",
+                    Message::Rail(Event::OpenRemote),
+                ));
+            }
             if self.s.items.iter().any(|item| item.kind == Kind::ReadAll) {
                 content = content.push(self.tree_button(
                     row_style,
@@ -1822,7 +1865,10 @@ impl<'a> View<'a> {
             .spacing(0);
         for (index, item) in self.s.items.iter().enumerate() {
             // The theme's own add and discover buttons end the row, below.
-            if matches!(item.kind, Kind::Add | Kind::Discover | Kind::ReadAll) {
+            if matches!(
+                item.kind,
+                Kind::Add | Kind::Discover | Kind::ReadAll | Kind::Remote
+            ) {
                 continue;
             }
             if item.kind == Kind::Divider {
@@ -1887,6 +1933,18 @@ impl<'a> View<'a> {
                 .width(cell_width)
                 .height(height),
             );
+            if self.s.items.iter().any(|item| item.kind == Kind::Remote) {
+                cells = cells.push(
+                    container(self.action_tile(
+                        REMOTE,
+                        Icon::Bot,
+                        "Remote",
+                        Message::Rail(Event::OpenRemote),
+                    ))
+                    .width(cell_width)
+                    .height(height),
+                );
+            }
             if self.s.items.iter().any(|item| item.kind == Kind::ReadAll) {
                 cells = cells.push(
                     container(self.action_tile(
@@ -2828,6 +2886,11 @@ impl<'a> View<'a> {
                 (tile_width, tile_height),
                 Message::Rail(Event::ReadAll),
             ),
+            Kind::Remote => (
+                self.glyph_tile(Icon::Bot, pointed || item.selected),
+                (tile_width, tile_height),
+                Message::Rail(Event::OpenRemote),
+            ),
             _ => (
                 self.server_face(item, lit),
                 (tile_width, tile_height),
@@ -2859,8 +2922,10 @@ impl<'a> View<'a> {
             pointed,
             folder: matches!(item.kind, Kind::Folder { .. }),
             open_folder,
-            menu: !matches!(item.kind, Kind::Add | Kind::Discover | Kind::ReadAll)
-                && !item.id.starts_with(PLUGIN_ITEM),
+            menu: !matches!(
+                item.kind,
+                Kind::Add | Kind::Discover | Kind::ReadAll | Kind::Remote
+            ) && !item.id.starts_with(PLUGIN_ITEM),
             draggable: !self.column
                 && self.can_drag()
                 && !self.cx.state.preview
@@ -2870,7 +2935,12 @@ impl<'a> View<'a> {
                         && discord::parse_server(&item.id).is_some())),
             read: !matches!(
                 item.kind,
-                Kind::Add | Kind::Discover | Kind::ReadAll | Kind::Dm | Kind::Divider
+                Kind::Add
+                    | Kind::Discover
+                    | Kind::ReadAll
+                    | Kind::Remote
+                    | Kind::Dm
+                    | Kind::Divider
             ) && !item.id.starts_with(PLUGIN_ITEM),
         };
         // A server out of reach in a Discord outage says so, besides
@@ -2911,7 +2981,7 @@ impl<'a> View<'a> {
         // Streamer mode covers a server's or folder's tile and its name's
         // tooltip; a DM's tile is its face, covered with the avatars.
         let cell = match &item.kind {
-            Kind::Add | Kind::ReadAll | Kind::Dm => cell,
+            Kind::Add | Kind::ReadAll | Kind::Remote | Kind::Dm => cell,
             _ => self.cx.cover(crate::privacy::Detail::Servers, cell),
         };
         // An open folder's servers sit on a strip of its colour, from the

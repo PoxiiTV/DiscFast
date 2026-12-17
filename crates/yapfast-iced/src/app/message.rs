@@ -45,6 +45,8 @@ pub enum Message {
     Lock(crate::app_lock::Event),
     /// DiscFast+'s translator (`translate`).
     Translate(crate::translate::Event),
+    /// DiscFast's remote control (`remote_panel`).
+    Remote(crate::remote_panel::Event),
     /// DiscFast+'s permissions viewer closed (`permissions`).
     ClosePermissions,
     /// Manage Accounts (`accounts.rs`).

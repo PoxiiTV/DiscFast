@@ -802,6 +802,19 @@ impl Session<'_> {
 
     /// Takes in a dispatched event; an error ends the session.
     async fn event(&mut self, mut dispatch: Dispatch) -> Result<()> {
+        // DiscFast's remote control: what its agent says in its DM goes to
+        // the remote control alone, and nothing else of that DM is taken
+        // in, so it never counts as unread or notifies.
+        if let Some(channel) = dispatch.data["channel_id"].as_str()
+            && crate::remote::is_remote_channel(channel)
+        {
+            if dispatch.event == Event::MessageCreate
+                && let Some(content) = dispatch.data["content"].as_str()
+            {
+                crate::remote::deliver(content);
+            }
+            return Ok(());
+        }
         self.place_ephemeral(&mut dispatch);
         let (event, data) = (&dispatch.event, &dispatch.data);
         // A server update that no join or stream waits for moves one

@@ -48,6 +48,7 @@ pub mod presence_filter;
 pub mod profile;
 pub mod profile_effect;
 pub mod ready;
+pub mod remote;
 pub mod remote_auth;
 #[cfg(any(target_os = "linux", windows))]
 mod rpc;

@@ -1972,7 +1972,12 @@ impl Tracker {
         names: &Names,
         kept: &mut HashMap<String, (u64, Arc<Conversation>)>,
     ) -> Vec<Arc<Conversation>> {
-        let mut private: Vec<&Private> = self.private.iter().collect();
+        // DiscFast's remote control talks in a DM of its own, never listed.
+        let mut private: Vec<&Private> = self
+            .private
+            .iter()
+            .filter(|private| !crate::remote::is_remote_channel(&private.id))
+            .collect();
         // Discord orders by the newest message, or when the DM opened.
         private.sort_by_cached_key(|private| {
             let opened = private.id.parse().unwrap_or_default();

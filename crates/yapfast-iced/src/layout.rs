@@ -390,6 +390,10 @@ pub struct Prefs {
     pub friend_alerts: Option<bool>,
     pub activity_button: Option<bool>,
     pub platforms: Option<bool>,
+    /// DiscFast's remote control: the panel's name, and whether this
+    /// computer's agent runs, started again with DiscFast.
+    pub remote_name: Option<String>,
+    pub agent_on: bool,
     pub translate_to: Option<String>,
     /// The PIN lock's sealed PIN (`app_lock`), while one is set.
     pub app_pin: Option<String>,

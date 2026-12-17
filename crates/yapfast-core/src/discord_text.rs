@@ -217,6 +217,8 @@ pub(crate) struct Chat {
     /// The voice message playing, or paused, in the open channel or the
     /// thread beside it.
     voice_message: Option<crate::voice_message::Player>,
+    /// DiscFast's remote control.
+    remote: crate::remote::Link,
 }
 
 impl Drop for Chat {
@@ -265,6 +267,7 @@ impl Chat {
             video: None,
             video_sound: (1.0, false),
             voice_message: None,
+            remote: crate::remote::Link::default(),
         }))
     }
 
@@ -273,6 +276,12 @@ impl Chat {
     }
 
     pub(crate) fn command(&mut self, command: Command, events: &UnboundedSender<Event>) {
+        // The remote control listens from the first command on.
+        self.remote.listen(events);
+        if let Command::Discord(DiscordCommand::Remote(command)) = command {
+            self.remote.command(&self.discord, command, events);
+            return;
+        }
         // A plugin's command is carried out as any other, with the account's
         // requests made for the plugin: whatever it starts holds that copy.
         #[cfg(feature = "plugins")]

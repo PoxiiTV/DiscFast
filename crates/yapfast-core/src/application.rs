@@ -823,6 +823,9 @@ pub struct AppState {
     /// DiscFast+'s translator: the messages translated, by item, as the
     /// window asked for them (`crate::translation`).
     pub translations: HashMap<String, crate::translation::Translation>,
+    /// DiscFast's remote control, as the window shows it (`crate::remote`).
+    #[cfg(feature = "discord")]
+    pub remote: crate::remote::RemoteView,
     /// Nameplates aren't fetched or shown, in member lists or on the
     /// account's card.
     pub hide_nameplates: bool,
@@ -3105,6 +3108,14 @@ pub enum Action {
     SplitLong(bool),
     /// DiscFast+'s message logger on or off; see [`AppState::keep_deleted`].
     KeepDeleted(bool),
+    /// DiscFast's remote control: pair with the agent showing this code,
+    /// forget the pairing, or ask the agent something.
+    #[cfg(feature = "discord")]
+    RemotePair(String),
+    #[cfg(feature = "discord")]
+    RemoteUnpair,
+    #[cfg(feature = "discord")]
+    Remote(yapfast_discord::remote::Request),
     /// Turns nameplates off, or on again.
     HideNameplates(bool),
     /// Leave out messages from people this account blocked, rather than
@@ -5700,6 +5711,22 @@ impl Application {
                 self.state.split_long = on;
                 vec![]
             }
+            #[cfg(feature = "discord")]
+            Action::RemotePair(code) => {
+                self.state.remote.pairing = true;
+                self.state.remote.problem = None;
+                vec![Effect::Backend(Command::Discord(DiscordCommand::Remote(
+                    crate::remote::RemoteCommand::Pair(code),
+                )))]
+            }
+            #[cfg(feature = "discord")]
+            Action::RemoteUnpair => vec![Effect::Backend(Command::Discord(DiscordCommand::Remote(
+                crate::remote::RemoteCommand::Unpair,
+            )))],
+            #[cfg(feature = "discord")]
+            Action::Remote(request) => vec![Effect::Backend(Command::Discord(
+                DiscordCommand::Remote(crate::remote::RemoteCommand::Send(request)),
+            ))],
             Action::KeepDeleted(on) => {
                 self.state.keep_deleted = on;
                 if !on {
@@ -6803,6 +6830,8 @@ impl Application {
             } => self.plugins_answered(&plugin, call, answer),
             #[cfg(feature = "plugins")]
             Event::PluginRate { plugin, note } => self.plugins_rate(&plugin, &note),
+            #[cfg(feature = "discord")]
+            Event::Remote(event) => self.state.remote.apply(event),
             #[cfg(feature = "plugins")]
             Event::SpotifyShared(now) => self.plugins_spotify_shared(now),
             Event::LoggedOut => {

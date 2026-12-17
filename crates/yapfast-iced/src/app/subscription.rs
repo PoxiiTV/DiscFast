@@ -257,6 +257,7 @@ impl App {
             );
         }
         subscriptions.extend(crate::privacy_notice::subscriptions(self));
+        subscriptions.extend(crate::remote_panel::subscription(self));
         // A plugin's toast goes on its own after a while, and comes and goes
         // in the theme's motion.
         #[cfg(feature = "plugins")]
