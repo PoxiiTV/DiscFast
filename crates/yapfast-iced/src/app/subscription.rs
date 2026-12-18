@@ -119,6 +119,13 @@ impl App {
             subscriptions
                 .push(iced::time::every(Duration::from_secs(10)).map(|_| Message::Nothing));
         }
+        // DiscFast+'s scheduled messages go when due, looked at while any wait.
+        if !self.client.state().scheduled.is_empty() {
+            subscriptions.push(
+                iced::time::every(crate::schedule::EVERY)
+                    .map(|_| Message::Schedule(crate::schedule::Event::Tick)),
+            );
+        }
         // Asked at the animation's own time, so a `repeat: once` accent
         // stops ticking once it has played.
         let accent_elapsed = self.accent_started.elapsed().as_secs_f32() * 1000.0;

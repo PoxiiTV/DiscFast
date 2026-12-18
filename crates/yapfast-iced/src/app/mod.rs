@@ -311,6 +311,8 @@ pub struct App {
     pub friends_seen: crate::friend_alerts::Seen,
     /// DiscFast's remote control (`remote_panel`).
     pub remote_ui: crate::remote_panel::RemoteUi,
+    /// DiscFast+'s scheduled messages' dialog.
+    pub schedule: crate::schedule::ScheduleUi,
     /// The mini player above the account's card (`mini_player`).
     pub player_ui: crate::mini_player::PlayerUi,
     /// Manage Accounts' Add Account step.
@@ -525,12 +527,16 @@ impl App {
             permissions: None,
             friends_seen: Default::default(),
             remote_ui: Default::default(),
+            schedule: Default::default(),
             player_ui: Default::default(),
             accounts: Default::default(),
         };
         crate::window_bar::fit_window(&mut app);
         crate::app_lock::start(&mut app);
         crate::translate::start(&mut app);
+        if app.layout.prefs.scam_guard.unwrap_or(false) {
+            yapfast_core::yapfast_discord::scam::set(true, app.client.root());
+        }
         // The remote control's agent, if it was left on, comes back with DiscFast.
         if app.layout.prefs.agent_on {
             crate::remote_panel::start_agent(&app);
@@ -791,6 +797,8 @@ impl App {
             Message::Lock(event) => crate::app_lock::update(self, event),
             Message::Translate(event) => crate::translate::update(self, event),
             Message::Remote(event) => crate::remote_panel::update(self, event),
+            Message::Schedule(event) => crate::schedule::update(self, event),
+            Message::Export(event) => crate::export_dialog::update(self, event),
             Message::Player(event) => crate::mini_player::update(self, event),
             Message::ClosePermissions => {
                 crate::permissions::close(self);

@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.8.2
+
+### 🇪🇸 Español
+- **Seis funciones nuevas en DiscFast+**, todas desactivadas hasta que las enciendas (apagadas no gastan nada):
+  - **Archivos grandes**: lo que pasa del límite de Discord, hasta 1 GB, se sube solo a **Catbox** (para siempre, hasta 200 MB) o **Litterbox** (3 días, hasta 1 GB) y el mensaje lleva el enlace, que se ve como la imagen o el vídeo.
+  - **Detector de estafas**: los enlaces de phishing conocidos (lista de Sinking Yachts, actualizada a diario) y las imitaciones de Discord o Steam salen **en rojo** y preguntan antes de abrirse.
+  - **Programar mensajes**: un reloj en el cuadro de escribir lo envía en 30 minutos, 1 o 3 horas, mañana a las 9:00 o el día y la hora que elijas. DiscFast tiene que estar abierto (en la bandeja vale).
+  - **Exportar chats**: clic derecho en un canal o MD y se guarda **entero**, desde el primer mensaje, con adjuntos, avatares y emojis descargados, en `Documentos/DiscFast`: una página que se ve como el chat y un JSON.
+  - **Transcribir mensajes de voz** en tu propio PC con Whisper, en cualquier idioma y sin enviar nada fuera. La primera vez descarga el modelo (190 MB); después tarda unos 5 segundos por mensaje.
+  - **Tus sonidos en llamadas**: los MP3, OGG o WAV de `Documentos/DiscFast/Sonidos` salen arriba del soundboard y suenan **para todos**, en cualquier servidor y sin Nitro, aunque estés callado.
+- **Arreglado**: los stickers de otros servidores con NitroFAST daban «no tienes permiso»; ahora van como enlace.
+
+### 🇬🇧 English
+- **Six new DiscFast+ features**, all off until you turn them on (off, they cost nothing):
+  - **Big files**: anything over Discord's limit, up to 1 GB, goes to **Catbox** (for good, up to 200 MB) or **Litterbox** (3 days, up to 1 GB) and the message carries the link, which shows as the picture or video.
+  - **Scam guard**: known phishing links (Sinking Yachts' list, updated daily) and fakes of Discord or Steam show **in red** and ask before opening.
+  - **Scheduled messages**: a clock in the composer sends it in 30 minutes, 1 or 3 hours, tomorrow at 9:00 or on the day and time you choose. DiscFast must be open (the tray is enough).
+  - **Export chats**: right-click a channel or DM to save it **whole**, from its first message, with attachments, avatars and emoji downloaded, in `Documents/DiscFast`: a page that looks like the chat and a JSON file.
+  - **Transcribe voice messages** on your own computer with Whisper, in any language, sending nothing anywhere. The first time it downloads the model (190 MB); then it takes about 5 seconds a message.
+  - **Your sounds in calls**: the MP3, OGG or WAV files in `Documents/DiscFast/Sonidos` head the soundboard and play **for everyone**, in any server, without Nitro, even while you're quiet.
+- **Fixed**: other servers' stickers with NitroFAST said "you don't have permission"; they now go as a link.
+
 ## v0.8.1
 
 ### 🇪🇸 Español

@@ -4,7 +4,7 @@
 
 <br />
 
-![Versión](https://img.shields.io/badge/versión-0.8.1-fb7185?style=flat-square&labelColor=150f14)
+![Versión](https://img.shields.io/badge/versión-0.8.2-fb7185?style=flat-square&labelColor=150f14)
 ![Plataforma](https://img.shields.io/badge/Windows%20%7C%20Linux-x64-5fd7ff?style=flat-square&labelColor=150f14)
 ![Idioma](https://img.shields.io/badge/idioma-castellano-ffb454?style=flat-square&labelColor=150f14)
 ![NitroFAST](https://img.shields.io/badge/NitroFAST-incluido-a06bff?style=flat-square&labelColor=150f14)
@@ -64,11 +64,17 @@ Todas las versiones y sus novedades, en **[Releases](../../releases)**.
 | 🔔 **Sonidos de Discord** | Los sonidos de DiscFast por defecto, o los **originales de Discord** con un botón en **Ajustes → Sonidos** (se descargan de Discord en tu PC) |
 | 🌐 **Traductor** | Traduce cualquier mensaje con un clic, y lo que escribes antes de enviarlo. Google gratis, o DeepL con tu clave |
 | ✨ **DiscFast+** | Registro de mensajes borrados y editados, partir mensajes largos, galería con Google Lens, visor de permisos, avisos de amigos, dispositivos de cada miembro, modo fantasma y marcar todo como leído |
+| 📦 **Archivos grandes** | Los archivos que pasan del límite de Discord, hasta 1 GB, se suben solos a Catbox o Litterbox y el mensaje lleva el enlace, que se ve como la imagen o el vídeo |
+| 🛡️ **Detector de estafas** | Los enlaces de phishing conocidos y las imitaciones de Discord o Steam salen en rojo y preguntan antes de abrirse |
+| ⏰ **Programar mensajes** | Un reloj en el cuadro de escribir envía el mensaje en 30 minutos, mañana a las 9:00 o el día y la hora que elijas |
+| 💾 **Exportar chats** | Clic derecho en un canal o MD: lo guarda entero, desde el primer mensaje, con todos sus archivos, en una página que se ve como el chat |
+| 📝 **Transcribir audios** | Pasa a texto los mensajes de voz en tu propio PC, en cualquier idioma, sin enviar nada a ningún sitio |
+| 🔊 **Tus sonidos** | Tus propios MP3, OGG o WAV en las llamadas: suenan para todos, en cualquier servidor y sin Nitro |
 | 🔒 **Bloqueo con PIN** | Si quieres, DiscFast pide un PIN al abrirse y cada vez que lo sacas de la bandeja. El PIN se guarda cifrado junto a tu sesión, y mientras está bloqueado las notificaciones no enseñan nada. En **Ajustes → DiscFast+** |
 | 🤖 **Control remoto de Claude Code** | Maneja las sesiones de Claude Code de tu PC de casa desde cualquier DiscFast, cifrado y con PIN. Mira la guía más abajo |
 | 📻 **Radio y Spotify** | Un mini reproductor encima de tu tarjeta: cientos de emisoras españolas (con buscador y favoritas) y los controles de tu Spotify. Se activa en Ajustes → DiscFast+ |
 | 🎨 **Temas e iconos** | Hoguera por defecto y 20 temas más (Catppuccin, Dracula, Nord, Gruvbox…). El icono de la app toma el color de cada tema |
-| 🎙️ **Voz y vídeo** | Llamadas, cámara y compartir pantalla hasta 1440p 60 fps, con supresión de ruido y codificación por la gráfica |
+| 🎙️ **Voz y vídeo** | Llamadas, cámara y compartir pantalla hasta 4K 60 fps sin Nitro, con supresión de ruido y codificación por la gráfica |
 | 🧩 **Plugins y temas** | Tienda con los plugins de Yapfast y los de DiscFast, como **Eliminao** (mensajes temporales), en sandbox y sin acceso a tu cuenta; y tienda de temas |
 | 🔄 **Actualizaciones firmadas** | Busca versiones nuevas en este repositorio y solo instala las firmadas con la clave de DiscFast |
 | 🛡️ **Sin telemetría** | Nada de analíticas ni informes: tu cuenta solo habla con Discord |
@@ -168,6 +174,10 @@ about **30 MB of RAM** against ~700 MB for the official app, and a Spanish inter
   automatically, a message logger (deleted and edited messages), a channel-wide image gallery
   with Google Lens, a permissions viewer, friend alerts, device marks, ghost typing and mark
   everything as read.
+- **More DiscFast+** (all off until turned on): big files over Discord's limit sent as a link
+  through Catbox or Litterbox, a scam link guard, scheduled messages, whole chats exported with
+  their files, voice messages transcribed on your own computer (Whisper), and your own sounds
+  played into calls for everyone, without Nitro.
 - **PIN lock**: optionally asks for a PIN when it opens and each time it comes back
   from the tray (the PIN is only stored hashed).
 - **Radio and Spotify**: a mini player above your card with hundreds of Spanish radio stations

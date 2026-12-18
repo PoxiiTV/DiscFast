@@ -1691,6 +1691,13 @@ impl<'c> crate::ctx::Ctx<'c> {
                     .border(crate::style::round(3));
             }
         }
+        // DiscFast+'s scam guard: a suspect link shows in red, underlined.
+        if let Some(link) = run.link.as_deref() {
+            let address = link.strip_prefix(links::LEAVE).unwrap_or(link);
+            if yapfast_core::yapfast_discord::scam::check(address).is_some() {
+                return piece.color(theme.danger).underline(true);
+            }
+        }
         #[cfg(feature = "plugins")]
         if let Some(tone) = run.tone {
             // A fenced block's part, in its tone's ink; the block's ground is

@@ -110,6 +110,12 @@ pub enum Pref {
     FriendAlerts(bool),
     ActivityButton(bool),
     Platforms(bool),
+    BigFiles(bool),
+    ScamGuard(bool),
+    ScheduleMessages(bool),
+    ExportChats(bool),
+    OwnSounds(bool),
+    Transcribe(bool),
     MiniPlayer(bool),
     NitroFast(bool),
     Notifications(bool),
@@ -412,6 +418,33 @@ impl Settings {
             Pref::Platforms(on) => {
                 prefs.platforms = Some(on);
                 cx.keep("platforms", on);
+            }
+            Pref::Transcribe(on) => {
+                prefs.transcribe = Some(on);
+                cx.keep("transcribe", on);
+            }
+            Pref::OwnSounds(on) => {
+                prefs.own_sounds = Some(on);
+                cx.keep("own_sounds", on);
+            }
+            Pref::ExportChats(on) => {
+                prefs.export_chats = Some(on);
+                cx.keep("export_chats", on);
+                cx.dispatch(Action::ExportChats(on));
+            }
+            Pref::ScheduleMessages(on) => {
+                prefs.schedule_messages = Some(on);
+                cx.keep("schedule_messages", on);
+            }
+            Pref::ScamGuard(on) => {
+                prefs.scam_guard = Some(on);
+                cx.keep("scam_guard", on);
+                yapfast_core::yapfast_discord::scam::set(on, cx.client.root());
+            }
+            Pref::BigFiles(on) => {
+                prefs.big_files = Some(on);
+                cx.keep("big_files", on);
+                cx.dispatch(Action::BigFiles(on));
             }
             Pref::MiniPlayer(on) => {
                 prefs.mini_player = Some(on);

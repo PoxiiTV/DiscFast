@@ -238,6 +238,7 @@ impl Call {
             buffer: input.buffer,
             playing: playing.clone(),
             dropped: input.dropped,
+            injected: input.injected,
         });
         Track(playing)
     }
@@ -332,6 +333,7 @@ impl Track {
 pub struct Input {
     buffer: Arc<Mutex<VecDeque<f32>>>,
     dropped: Arc<AtomicU64>,
+    injected: Arc<Mutex<VecDeque<f32>>>,
 }
 
 /// The microphone's Opus bit rate unless changed: 128 kbit/s, as songbird
@@ -380,7 +382,13 @@ pub struct Microphone {
     buffer: Arc<Mutex<VecDeque<f32>>>,
     /// Samples dropped as too old, for the call's log.
     dropped: Arc<AtomicU64>,
+    /// DiscFast+'s sounds played into the call, mixed with the microphone
+    /// as they're sent, interleaved stereo.
+    injected: Arc<Mutex<VecDeque<f32>>>,
 }
+
+/// The most of a sound played into the call that waits at once: a minute.
+const MOST_INJECTED: usize = SAMPLE_RATE as usize * 60 * CHANNELS as usize;
 
 /// At most this much microphone audio waits to be sent, in samples of each
 /// channel; older audio is dropped so a stall never turns into lasting
@@ -419,6 +427,25 @@ impl Microphone {
     pub fn clear(&self) {
         lock(&self.buffer).clear();
     }
+
+    /// DiscFast+: plays interleaved stereo samples into the call, mixed
+    /// with the microphone, after what's playing already; everyone hears
+    /// them, whether or not this account is talking. A minute at most waits.
+    pub fn inject(&self, samples: &[f32]) {
+        let mut injected = lock(&self.injected);
+        let room = MOST_INJECTED.saturating_sub(injected.len()) & !1;
+        injected.extend(samples.iter().take(room));
+    }
+
+    /// Stops what's playing into the call.
+    pub fn stop_injecting(&self) {
+        lock(&self.injected).clear();
+    }
+
+    /// Whether a sound is playing into the call.
+    pub fn injecting(&self) -> bool {
+        !lock(&self.injected).is_empty()
+    }
 }
 
 /// A live microphone input for [`Call::play`], and its writer. The call
@@ -428,12 +455,18 @@ pub fn live_microphone() -> (Microphone, Input) {
     let buffer: Arc<Mutex<VecDeque<f32>>> =
         Arc::new(Mutex::new(VecDeque::with_capacity(BACKLOG_SAMPLES)));
     let dropped = Arc::new(AtomicU64::new(0));
+    let injected = Arc::new(Mutex::new(VecDeque::new()));
     (
         Microphone {
             buffer: buffer.clone(),
             dropped: dropped.clone(),
+            injected: injected.clone(),
         },
-        Input { buffer, dropped },
+        Input {
+            buffer,
+            dropped,
+            injected,
+        },
     )
 }
 

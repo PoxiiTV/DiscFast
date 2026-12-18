@@ -30,7 +30,7 @@ use crate::{
         Event, History, MAX_PREVIEW_DOWNLOAD_BYTES, MentionGroup, Notification, OutgoingFile,
         Picture, Placement, Poll, PollAnswer, Profile, ProfileBadge, ProfileBadgeLevel,
         ProfileConnection, ProfileFriend, ProfileRole, ProfileServer, Reaction, Reply, Role,
-        SearchHit, ThreadLink, Topic, Video, VideoCommand, VoicePlayback,
+        SearchHit, ThreadLink, Topic, Transcript, Video, VideoCommand, VoicePlayback,
     },
     discord::{self, KEPT_CHANNELS, KEPT_MESSAGES},
     mention::{Mentioned, Target},
@@ -43,6 +43,7 @@ mod audit_log;
 mod channels;
 mod commands;
 mod connected_apps;
+mod export;
 /// A server's Emoji and Stickers, and the pictures a person brings for them.
 /// `pub(crate)` for `discord.add_emoji` and `discord.add_sticker`: a plugin's
 /// picture takes the reader a person's does.
@@ -60,6 +61,7 @@ mod plugin_asks;
 mod plugin_more;
 mod render;
 mod roles;
+mod scheduled;
 mod server_settings;
 mod stickers;
 
@@ -374,6 +376,10 @@ impl Chat {
                 self.play_voice_message(room, item, speakers, tuning, None, events);
                 return;
             }
+            Command::TranscribeVoiceMessage { room, item } => {
+                self.transcribe_voice_message(&room, item, events);
+                return;
+            }
             Command::MoveVoiceMessage {
                 room,
                 item,
@@ -495,6 +501,61 @@ impl Chat {
             });
         let _ = events.send(Event::VoiceMessage(Some(player.playback.clone())));
         self.voice_message = Some(player);
+    }
+
+    /// DiscFast+: downloads a voice message's recording, and the model the
+    /// first time, then turns it into words on a thread of its own.
+    fn transcribe_voice_message(
+        &mut self,
+        room: &str,
+        item: String,
+        events: &UnboundedSender<Event>,
+    ) {
+        let url = self
+            .channels
+            .shown_mut(room)
+            .and_then(|channel| channel.attachment(&item, 0))
+            .map(|recording| recording.url.clone());
+        let report = {
+            let (events, item) = (events.clone(), item.clone());
+            move |transcript| {
+                let _ = events.send(Event::Transcript {
+                    item: item.clone(),
+                    transcript,
+                });
+            }
+        };
+        let Some(url) = url else {
+            report(Transcript::Failed(
+                "This voice message is no longer available.".into(),
+            ));
+            return;
+        };
+        let discord = self.discord.clone();
+        tokio::spawn(async move {
+            let made = async {
+                let recording = discord.download_now(&url, MAX_VOICE_MESSAGE_BYTES).await?;
+                let root = crate::transcribe::root();
+                if !crate::transcribe::has_model(&root) {
+                    report(Transcript::Fetching(0));
+                    crate::transcribe::fetch_model(&root, |percent| {
+                        report(Transcript::Fetching(percent));
+                    })
+                    .await?;
+                }
+                report(Transcript::Working);
+                tokio::task::spawn_blocking(move || {
+                    crate::transcribe::transcribe(&root, &recording)
+                })
+                .await?
+            }
+            .await;
+            report(match made {
+                Ok(text) if text.is_empty() => Transcript::Done("(nothing said)".into()),
+                Ok(text) => Transcript::Done(text),
+                Err(error) => Transcript::Failed(format!("{error:#}")),
+            });
+        });
     }
 
     /// Plays an attachment's video in place of its poster, or a sound

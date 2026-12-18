@@ -11,7 +11,7 @@
 
 use iced::{
     Alignment, Background, Color, Element, Length, Padding, Size, Task, gradient,
-    widget::{Space, button, container, mouse_area, row, stack, text},
+    widget::{Space, button, column, container, mouse_area, row, stack, text},
 };
 use yapfast_core::{
     application::Action,
@@ -78,6 +78,8 @@ pub enum Event {
     Volume(f32),
     Turn(f32),
     VolumeHover(String, bool),
+    /// DiscFast+: turn it into words.
+    Transcribe(String),
 }
 
 /// What a video's cell asks for.
@@ -191,6 +193,7 @@ pub fn voice_event(app: &mut App, event: Event) -> Task<Message> {
             }
         }
         Event::Speed => app.client.dispatch(Action::CycleVoiceMessageSpeed),
+        Event::Transcribe(item) => app.client.dispatch(Action::Transcribe(item)),
         Event::Mute(muted) => app.client.dispatch(Action::MuteVoiceMessages(muted)),
         Event::Volume(volume) => {
             app.client
@@ -586,13 +589,53 @@ pub fn voice_card<'a>(
         })
         .height(PILL)
         .style(move |_| rounded(ground, PILL / 2.0));
-    container(
-        mouse_area(pill)
-            .on_enter(Message::Voice(Event::Point(item.clone(), true)))
-            .on_exit(Message::Voice(Event::Point(item.clone(), false))),
-    )
-    .padding(Padding::ZERO.top(4))
-    .into()
+    let pill = mouse_area(pill)
+        .on_enter(Message::Voice(Event::Point(item.clone(), true)))
+        .on_exit(Message::Voice(Event::Point(item.clone(), false)));
+    // DiscFast+: its words, made on this computer.
+    if !ctx.layout.prefs.transcribe.unwrap_or(false) {
+        return container(pill).padding(Padding::ZERO.top(4)).into();
+    }
+    use yapfast_core::chat::Transcript;
+    let transcript = state.transcripts.get(item);
+    let busy = matches!(
+        transcript,
+        Some(Transcript::Fetching(_) | Transcript::Working)
+    );
+    let ask = ctx.look.icon_button(
+        Icon::TextSelect,
+        "Transcribe",
+        (enabled && !busy).then(|| Message::Voice(Event::Transcribe(item.clone()))),
+    );
+    let mut part = column![row![pill, ask].spacing(6).align_y(Alignment::Center)].spacing(6);
+    let said: Option<Element<'a, Message>> = match transcript {
+        None => None,
+        Some(Transcript::Fetching(percent)) => Some(
+            text(
+                yapfast_iced_kit::i18n::tr(&format!(
+                    "Downloading the transcription model, only this once: {percent}%"
+                ))
+                .into_owned(),
+            )
+            .size(13)
+            .color(theme.muted)
+            .into(),
+        ),
+        Some(Transcript::Working) => Some(text("Transcribing…").size(13).color(theme.muted).into()),
+        Some(Transcript::Done(words)) => Some(
+            container(text(words.as_str()).size(14).color(theme.secondary))
+                .padding(Padding::ZERO.left(4))
+                .max_width(480)
+                .into(),
+        ),
+        Some(Transcript::Failed(why)) => {
+            Some(text(why.as_str()).size(13).color(theme.danger).into())
+        }
+    };
+    if let Some(said) = said {
+        part = part.push(said);
+    }
+    container(part).padding(Padding::ZERO.top(4)).into()
 }
 
 /// A voice message's volume, a popup over its mute: an upright slider

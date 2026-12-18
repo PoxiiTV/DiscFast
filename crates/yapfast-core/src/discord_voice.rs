@@ -845,6 +845,24 @@ pub(crate) async fn call(
                             }
                             continue;
                         }
+                        // DiscFast+: a file into the call, heard by everyone
+                        // as the microphone is, and here too. Server muted or
+                        // suppressed, Discord would drop it.
+                        Some(Command::PlayFile(path)) => {
+                            let blocked = state.participants.iter().any(|person| person.local && (person.server_muted || person.speaking_blocked));
+                            if blocked {
+                                state.error = Some("You can't play sounds while server muted.".into());
+                            } else {
+                                let (microphone, hearing) = (microphone.clone(), hearing.clone());
+                                let deafened = state.deafened;
+                                std::thread::spawn(move || play_file(&path, &microphone, &hearing, deafened));
+                            }
+                            continue;
+                        }
+                        Some(Command::StopFile) => {
+                            microphone.stop_injecting();
+                            continue;
+                        }
                         // Heard here only; Discord never hears of it.
                         Some(Command::PreviewSound(id)) => {
                             let snapshot = discord_states.borrow().clone();
@@ -1275,6 +1293,45 @@ fn open_discord_speakers(
     };
     hearing.set_output(Some(output));
     Ok(speakers)
+}
+
+/// The longest file played into a call.
+const LONGEST_FILE_SECONDS: usize = 60;
+
+/// Decodes a sound file and plays it into the call and, unless deafened,
+/// here; one that can't be read is logged.
+fn play_file(
+    path: &std::path::Path,
+    microphone: &yapfast_discord::voice::Microphone,
+    hearing: &Hearing,
+    deafened: bool,
+) {
+    let longest = LONGEST_FILE_SECONDS * crate::audio_io::RATE as usize * 2;
+    let mut samples: Vec<i16> = Vec::new();
+    let read = std::fs::read(path)
+        .map_err(anyhow::Error::from)
+        .and_then(|data| {
+            crate::soundboard::stream(&data, |piece| {
+                samples.extend_from_slice(piece);
+                samples.len() < longest
+            })
+        });
+    if let Err(error) = read {
+        tracing::warn!(
+            error = format!("{error:#}"),
+            "could not play a file into the call"
+        );
+        return;
+    }
+    samples.truncate(longest);
+    let sound: Vec<f32> = samples
+        .iter()
+        .map(|sample| f32::from(*sample) / 32768.0)
+        .collect();
+    microphone.inject(&sound);
+    if !deafened {
+        hearing.play(samples, 1.0);
+    }
 }
 
 /// Opens the chosen microphone, or the system default if it's gone.

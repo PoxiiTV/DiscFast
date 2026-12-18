@@ -96,6 +96,7 @@ pub fn follow_link(app: &mut App, link: &str, at: iced::Point) -> Task<Message> 
         if !ask_plugins(app, target)
             && app.client.app.plugin_links().ask_masked == Some(false)
             && yapfast_core::links::openable(target)
+            && yapfast_core::yapfast_discord::scam::check(target).is_none()
         {
             crate::browser::open(target);
             return Task::none();
@@ -105,6 +106,12 @@ pub fn follow_link(app: &mut App, link: &str, at: iced::Point) -> Task<Message> 
         return operation::focus(crate::app::NOBODY);
     }
     if yapfast_core::links::openable(link) {
+        // DiscFast+'s scam guard: a suspect link asks first, in red.
+        if yapfast_core::yapfast_discord::scam::check(link).is_some() {
+            app.leaving = Some(link.to_owned());
+            app.leaving_from = None;
+            return operation::focus(crate::app::NOBODY);
+        }
         // A plugin that offers to open links on this host makes the leaving
         // dialog show, with its offer beside Visit site, so the person
         // chooses between the app and the browser.

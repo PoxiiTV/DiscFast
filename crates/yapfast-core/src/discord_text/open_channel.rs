@@ -42,6 +42,8 @@ pub(super) struct PendingFile {
     name: String,
     size: u64,
     spoiler: bool,
+    /// Goes to a file host, its link in the message: DiscFast+'s big files.
+    linked: bool,
 }
 
 /// Messages loaded with no gap between them, and what's known of what's
@@ -791,6 +793,7 @@ impl OpenChannel {
                      path,
                      name,
                      spoiler,
+                     linked,
                  }| {
                     let metadata =
                         std::fs::metadata(&path).map_err(|_| "DiscFast could not read a file.")?;
@@ -802,6 +805,7 @@ impl OpenChannel {
                         name,
                         size: metadata.len(),
                         spoiler,
+                        linked,
                     })
                 },
             )
@@ -858,9 +862,13 @@ impl OpenChannel {
             pending.reply.clone(),
             pending.options,
         );
-        let files: Vec<_> = pending
-            .files
-            .iter()
+        let (linked, files): (Vec<_>, Vec<_>) = pending.files.iter().partition(|file| file.linked);
+        let linked: Vec<_> = linked
+            .into_iter()
+            .map(|file| (file.name.clone(), file.path.clone()))
+            .collect();
+        let files: Vec<_> = files
+            .into_iter()
             .map(|file| {
                 (
                     upload_name(&file.name, file.spoiler),
@@ -869,9 +877,53 @@ impl OpenChannel {
                 )
             })
             .collect();
-        let total = files.iter().map(|file| file.2).sum::<u64>();
+        let total = pending.files.iter().map(|file| file.size).sum::<u64>();
         pending.upload_percent = if total == 0 { 100 } else { 0 };
         tokio::spawn(async move {
+            // The upload's progress, the hosted files' and Discord's alike.
+            let progress = Arc::new(Mutex::new((0_u64, 0_u8, Instant::now())));
+            let report = {
+                let (progress, updates, room, nonce) =
+                    (progress.clone(), done.clone(), room.clone(), nonce.clone());
+                move |bytes: u64| {
+                    let (sent, shown, last) = &mut *progress.lock().unwrap();
+                    *sent += bytes;
+                    let percent = (*sent * 100 / total.max(1)).min(100) as u8;
+                    if percent > *shown
+                        && (percent == 100 || last.elapsed() >= Duration::from_millis(100))
+                    {
+                        *shown = percent;
+                        *last = Instant::now();
+                        let _ = updates.send(Done::UploadProgress {
+                            room: room.clone(),
+                            nonce: nonce.clone(),
+                            percent,
+                        });
+                    }
+                }
+            };
+            // DiscFast+'s big files go to the host first, their links after
+            // the message's words.
+            let mut body = body;
+            for (name, path) in linked {
+                let report = report.clone();
+                match yapfast_discord::file_host::upload(&name, &path, report).await {
+                    Ok(link) => {
+                        if !body.trim().is_empty() {
+                            body.push('\n');
+                        }
+                        body.push_str(&link);
+                    }
+                    Err(error) => {
+                        let _ = done.send(Done::Sent {
+                            room,
+                            nonce,
+                            result: Err(error.to_string()),
+                        });
+                        return;
+                    }
+                }
+            }
             let sending = yapfast_discord::api::Sending {
                 nonce: &nonce,
                 reply: reply.as_deref(),
@@ -881,26 +933,8 @@ impl OpenChannel {
             let result = if files.is_empty() {
                 discord.send(&guild, &channel, &body, sending, vec![]).await
             } else {
-                let progress = Mutex::new((0_u64, 0_u8, Instant::now()));
-                let (updates, upload_room, upload_nonce) =
-                    (done.clone(), room.clone(), nonce.clone());
                 discord
-                    .send_files(&guild, &channel, &body, sending, files, move |bytes| {
-                        let (sent, shown, last) = &mut *progress.lock().unwrap();
-                        *sent += bytes;
-                        let percent = (*sent * 100 / total) as u8;
-                        if percent > *shown
-                            && (percent == 100 || last.elapsed() >= Duration::from_millis(100))
-                        {
-                            *shown = percent;
-                            *last = Instant::now();
-                            let _ = updates.send(Done::UploadProgress {
-                                room: upload_room.clone(),
-                                nonce: upload_nonce.clone(),
-                                percent,
-                            });
-                        }
-                    })
+                    .send_files(&guild, &channel, &body, sending, files, report)
                     .await
             }
             .map_err(|error| error.to_string());

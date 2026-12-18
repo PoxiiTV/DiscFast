@@ -1399,6 +1399,12 @@ impl Discord {
         });
     }
 
+    /// A page of a channel's messages as Discord sends them, newest first,
+    /// for DiscFast+'s export.
+    pub async fn raw_messages(&self, channel: &str, span: Span<'_>) -> Result<Vec<Value>> {
+        self.api.messages(channel, span).await
+    }
+
     /// A page of a channel's messages.
     pub async fn history(&self, guild: &str, channel: &str, span: Span<'_>) -> Result<Page> {
         let around = match span {

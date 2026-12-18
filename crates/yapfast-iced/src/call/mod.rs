@@ -251,6 +251,11 @@ pub enum Event {
     Suppressor(yapfast_core::noise::Suppressor),
     /// A soundboard sound played for everyone, heard here first, or starred.
     Play(String),
+    /// DiscFast+'s own sounds: a file played into the call, stopping it,
+    /// and their folder opened.
+    PlayFile(std::path::PathBuf),
+    StopFile,
+    OpenSoundsFolder,
     Preview(String),
     Favorite(String, bool),
     /// Someone's voice or stream volume in their menu, and whether it's the
@@ -471,6 +476,14 @@ pub fn update(app: &mut App, event: Event) -> Task<Message> {
             return Task::none();
         }
         Event::Play(sound) => Action::Voice(Command::Soundboard(sound)),
+        Event::PlayFile(path) => Action::Voice(Command::PlayFile(path)),
+        Event::StopFile => Action::Voice(Command::StopFile),
+        Event::OpenSoundsFolder => {
+            let folder = crate::call::popups::soundboard::own_folder();
+            let _ = std::fs::create_dir_all(&folder);
+            crate::browser::open(&folder.to_string_lossy());
+            return Task::none();
+        }
         Event::Preview(sound) => Action::Voice(Command::PreviewSound(sound)),
         Event::Favorite(sound, on) => Action::Voice(Command::FavoriteSound(sound, on)),
         Event::Volume(kind, value, done) => {

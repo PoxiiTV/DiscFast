@@ -2341,3 +2341,41 @@ fn a_stream_popped_out_takes_its_frames_and_zooms_on_its_own() {
     });
     assert!(app.call.popouts.is_empty());
 }
+
+#[test]
+fn your_own_sounds_head_the_soundboard_once_turned_on() {
+    let (mut app, _folder, _) = in_call();
+    let sounds = tempfile::tempdir().unwrap();
+    for name in [
+        "Aplausos.mp3",
+        "Bocina.ogg",
+        "Risas enlatadas.wav",
+        "notas.txt",
+    ] {
+        std::fs::write(sounds.path().join(name), b"").unwrap();
+    }
+    crate::call::popups::soundboard::TEST_FOLDER
+        .with(|folder| *folder.borrow_mut() = Some(sounds.path().to_owned()));
+    super::change(&mut app, |state| state.discord_linked = true);
+    let _ = app.update(crate::app::Message::Call(Event::Open(Popup::Soundboard)));
+    assert!(!shows(&app, "YOUR SOUNDS"), "not until turned on");
+    app.layout.prefs.own_sounds = Some(true);
+    assert!(shows(&app, "YOUR SOUNDS"));
+    assert!(shows(&app, "Aplausos") && shows(&app, "Risas enlatadas"));
+    assert!(!shows(&app, "notas"), "only sounds");
+    if std::env::var_os("DISCFAST_CAPTURE").is_some() {
+        yapfast_iced_kit::i18n::install();
+        let mut ui =
+            iced_test::Simulator::with_size(iced::Settings::default(), app.shell.frame, app.view());
+        let snapshot = ui.snapshot(&iced::Theme::Dark).expect("drawn");
+        let out = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.local/capturas");
+        let folder = tempfile::tempdir_in(&out).unwrap();
+        snapshot.matches_image(folder.path().join("x.png")).unwrap();
+        let written = std::fs::read_dir(folder.path())
+            .unwrap()
+            .flatten()
+            .next()
+            .unwrap();
+        std::fs::copy(written.path(), out.join("sonidos.png")).unwrap();
+    }
+}

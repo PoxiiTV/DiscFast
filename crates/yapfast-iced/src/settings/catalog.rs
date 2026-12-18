@@ -332,6 +332,30 @@ catalog! {
     MiniPlayer in Extras: "Radio and Spotify",
         "A small player above your card: Spain's radio stations and controls for your Spotify.",
         "Controlling Spotify needs it linked in Connections and Premium.", "music radio spotify player";
+    Transcribe in Extras: "Transcribe voice messages",
+        "A button by each voice message writes out what it says, on your computer, in any language.",
+        "The first time, it downloads the transcription model (190 MB). It takes a few seconds per message.",
+        "transcription speech to text whisper voice audio";
+    OwnSounds in Extras: "Your sounds in calls",
+        "Your own sound files in calls: a click plays one for everyone, in any server, without Nitro.",
+        "Keep them in Documents/DiscFast/Sonidos, up to a minute each. They go out mixed with your microphone, even while you're quiet.",
+        "sounds memes mic play nitro";
+    ExportChats in Extras: "Export chats",
+        "Right-click a channel or DM to save it whole, from its first message, with all its files.",
+        "It goes to Documents/DiscFast as a page that looks like the chat, readable offline, and a JSON file.",
+        "export backup save history html json";
+    ScheduleMessages in Extras: "Schedule messages",
+        "A clock in the composer sends what you wrote later: in an hour, tomorrow or on a date.",
+        "DiscFast must be open when it's due; in the tray is enough. One due while it was closed goes as it opens.",
+        "schedule later send timer reminder";
+    ScamGuard in Extras: "Scam guard",
+        "Links to known scam sites, and fakes of Discord or Steam, show in red and ask before opening.",
+        "The list of scam sites comes from Sinking Yachts and is updated once a day.",
+        "phishing scam fake nitro steam links security";
+    BigFiles in Extras: "Big files",
+        "Files over Discord's limit, up to 1 GB, go to a free host and the message carries the link.",
+        "Up to 200 MB they stay on Catbox for good; larger ones on Litterbox for 3 days. Anyone with the link can open the file.",
+        "upload limit 10mb 25mb catbox litterbox";
     Platforms in Extras: "Show devices",
         "Marks by members' names saying whether they're on a computer, phone or the web.",
         "", "platform indicators mobile desktop web";

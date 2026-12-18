@@ -488,6 +488,10 @@ pub enum Command {
     StopLive,
     /// Play the soundboard sound with this id for everyone in the call.
     Soundboard(String),
+    /// DiscFast+: play this file into the call, mixed with the microphone,
+    /// for everyone, without Nitro or a server's soundboard; and stop it.
+    PlayFile(std::path::PathBuf),
+    StopFile,
     /// Play the soundboard sound with this id here only, to hear it first.
     PreviewSound(String),
     /// Add the soundboard sound with this id to the account's favourites,

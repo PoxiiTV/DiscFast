@@ -1516,6 +1516,7 @@ async fn a_file_marked_as_a_spoiler_arrives_as_one() {
                 name: "plot.txt".into(),
                 path,
                 spoiler: true,
+                linked: false,
             }],
         },
         Ok(&discord),

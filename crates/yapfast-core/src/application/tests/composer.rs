@@ -404,6 +404,194 @@ fn files_wait_in_the_composer_until_sent() {
 }
 
 #[test]
+#[cfg(feature = "discord")]
+fn big_files_go_as_a_link_once_turned_on() {
+    let folder = tempfile::tempdir().unwrap();
+    let file = |name: &str, size: u64| {
+        let path = folder.path().join(name);
+        std::fs::File::create(&path).unwrap().set_len(size).unwrap();
+        path
+    };
+    let (small, clip, film) = (
+        file("cat.png", 3),
+        file("clip.mp4", 60 * 1024 * 1024),
+        file("film.mkv", 300 * 1000 * 1000),
+    );
+    let mut app = connected();
+    let room = app
+        .state
+        .rooms
+        .iter_mut()
+        .map(Arc::make_mut)
+        .find(|room| room.id == "dm")
+        .unwrap();
+    room.id = "discord:@me:5".into();
+    room.upload_limit = 10 * 1024 * 1024;
+    app.state.selected = Some("discord:@me:5".into());
+    // Off, Discord's limit holds.
+    app.dispatch(Action::Stage(vec![clip.clone()]));
+    assert!(app.state.staged().is_empty(), "too large without it");
+    app.dispatch(Action::BigFiles(true));
+    app.dispatch(Action::Stage(vec![small.clone(), clip.clone()]));
+    assert_eq!(app.state.staged().len(), 2);
+    assert_eq!(
+        app.state.notice.as_deref(),
+        Some("clip.mp4 goes as a link, as Discord doesn't take files that large.")
+    );
+    app.dispatch(Action::Stage(vec![film]));
+    assert_eq!(
+        app.state.notice.as_deref(),
+        Some(
+            "film.mkv goes as a link, as Discord doesn't take files that large. The link lasts 3 days."
+        )
+    );
+    app.dispatch(Action::Unstage(2));
+    let Command::Send { files, .. } = send_command(app.dispatch(Action::Send)) else {
+        unreachable!()
+    };
+    let linked: Vec<_> = files
+        .iter()
+        .map(|file| (file.name.as_str(), file.linked))
+        .collect();
+    assert_eq!(linked, [("cat.png", false), ("clip.mp4", true)]);
+}
+
+#[test]
+#[cfg(feature = "discord")]
+fn a_scheduled_message_waits_for_its_time_then_goes_to_its_room() {
+    let backend = |effects: Vec<Effect>| -> Vec<Command> {
+        effects
+            .into_iter()
+            .filter_map(|effect| match effect {
+                Effect::Backend(command) => Some(command),
+                _ => None,
+            })
+            .collect()
+    };
+    let mut app = connected();
+    let room = app
+        .state
+        .rooms
+        .iter_mut()
+        .map(Arc::make_mut)
+        .find(|room| room.id == "dm")
+        .unwrap();
+    room.id = "discord:@me:5".into();
+    app.state.selected = Some("discord:@me:5".into());
+    let now = crate::clock::now_ms();
+    app.dispatch(Action::Schedule(now + 60_000));
+    assert_eq!(
+        app.state.notice.as_deref(),
+        Some("Write the message first, then schedule it.")
+    );
+    app.state
+        .drafts
+        .insert("discord:@me:5".into(), "  feliz cumple  ".into());
+    app.dispatch(Action::Schedule(now - 1));
+    assert_eq!(
+        app.state.notice.as_deref(),
+        Some("Choose a time that hasn't passed.")
+    );
+    app.dispatch(Action::Schedule(now + 60_000));
+    assert!(
+        app.state.drafts.get("discord:@me:5").is_none(),
+        "the composer empties"
+    );
+    let kept = app.state.scheduled_in("discord:@me:5");
+    assert_eq!(kept.len(), 1);
+    assert_eq!(kept[0].body, "feliz cumple");
+    let id = kept[0].id.clone();
+    assert!(backend(app.dispatch(Action::SendDue)).is_empty(), "not yet");
+    // Its time comes: it goes once, and stays until Discord takes it.
+    app.state.scheduled[0].at = now;
+    let sent = backend(app.dispatch(Action::SendDue));
+    assert!(matches!(
+        sent.as_slice(),
+        [Command::Discord(DiscordCommand::SendScheduled { room, body, .. })]
+            if room == "discord:@me:5" && body == "feliz cumple"
+    ));
+    assert!(
+        backend(app.dispatch(Action::SendDue)).is_empty(),
+        "sent once"
+    );
+    // Refused, it's tried again a minute later.
+    app.apply(Event::ScheduledSent {
+        id: id.clone(),
+        result: Err("offline".into()),
+    });
+    assert!(app.state.scheduled[0].at > now + 30_000);
+    app.state.scheduled[0].at = now;
+    assert_eq!(backend(app.dispatch(Action::SendDue)).len(), 1);
+    app.apply(Event::ScheduledSent { id, result: Ok(()) });
+    assert!(app.state.scheduled.is_empty());
+    // One can be let go before its time.
+    app.state
+        .drafts
+        .insert("discord:@me:5".into(), "otro".into());
+    app.dispatch(Action::Schedule(now + 60_000));
+    let id = app.state.scheduled[0].id.clone();
+    app.dispatch(Action::Unschedule(id));
+    assert!(app.state.scheduled.is_empty());
+}
+
+#[test]
+#[cfg(feature = "discord")]
+fn a_discord_chat_is_exported_from_its_menu_and_followed() {
+    let mut app = connected();
+    let room = app
+        .state
+        .rooms
+        .iter_mut()
+        .map(Arc::make_mut)
+        .find(|room| room.id == "dm")
+        .unwrap();
+    room.id = "discord:@me:5".into();
+    assert!(
+        !app.menu_choices("discord:@me:5")
+            .contains(&MenuChoice::ExportChat),
+        "not while Discord is away"
+    );
+    app.state.discord_online = true;
+    assert!(
+        !app.menu_choices("discord:@me:5")
+            .contains(&MenuChoice::ExportChat),
+        "not until turned on"
+    );
+    app.dispatch(Action::ExportChats(true));
+    assert!(
+        app.menu_choices("discord:@me:5")
+            .contains(&MenuChoice::ExportChat)
+    );
+    let effects = app.dispatch(Action::ExportChat("discord:@me:5".into()));
+    assert!(
+        matches!(
+            effects.as_slice(),
+            [Effect::Backend(Command::Discord(DiscordCommand::ExportChat { room, title, .. }))]
+                if room == "discord:@me:5" && title == "@DM"
+        ),
+        "{:?}",
+        app.state.export
+    );
+    // One at a time.
+    assert!(
+        app.dispatch(Action::ExportChat("discord:@me:5".into()))
+            .is_empty()
+    );
+    app.dispatch(Action::CloseExport);
+    assert!(app.state.export.is_some(), "not closed while it runs");
+    app.apply(Event::ExportProgress {
+        messages: 300,
+        files: 12,
+    });
+    app.apply(Event::Exported(Ok("C:/a/index.html".into())));
+    let job = app.state.export.clone().unwrap();
+    assert_eq!((job.messages, job.files), (300, 12));
+    assert_eq!(job.result, Some(Ok("C:/a/index.html".into())));
+    app.dispatch(Action::CloseExport);
+    assert!(app.state.export.is_none());
+}
+
+#[test]
 fn a_drop_is_refused_whole_as_discords_client_refuses_it() {
     let folder = tempfile::tempdir().unwrap();
     let file = |name: &str, size: u64| {

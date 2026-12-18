@@ -56,6 +56,8 @@ pub enum MenuChoice {
     CopyLink,
     /// Copy its id as its network knows it.
     CopyId,
+    /// DiscFast+: save the conversation whole, with its files.
+    ExportChat,
     // A Discord server member's; see `members.rs`.
     /// Mention them in the open channel's composer.
     Mention,

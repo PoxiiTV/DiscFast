@@ -68,6 +68,9 @@ fn five_wrong_pins_make_you_wait() {
 #[test]
 fn settings_set_change_and_remove_the_pin() {
     let (mut app, _folder) = preview();
+    // The page whole in view, its PIN lock at the bottom.
+    app.shell.frame = iced::Size::new(1280.0, 3000.0);
+    crate::window_bar::fit_window(&mut app);
     open(&mut app, Section::DiscFastPlus);
     assert!(shows(&app, "Lock with a PIN"));
     lock(&mut app, Event::New("12".into()));
@@ -305,6 +308,99 @@ fn capturas() {
     crate::window_bar::fit_window(&mut app);
     app.remote_ui.agent = opened;
     let _ = app.update(crate::app::settings(crate::settings::Event::Close));
+    // DiscFast+'s scam guard asking before a fake Nitro link.
+    yapfast_core::yapfast_discord::scam::set_offline(true);
+    let _ = app.update(Message::Link(
+        "https://discord-nitro.gift/claim?code=free".into(),
+        iced::Point::ORIGIN,
+    ));
+    save(&app, "estafa.png");
+    let _ = app.update(Message::Dialog(crate::dialogs::Event::Leave(false)));
+    yapfast_core::yapfast_discord::scam::set_offline(false);
+    // DiscFast+'s scheduled messages: the dialog, one already waiting.
+    app.client
+        .dispatch(yapfast_core::application::Action::SetDraft(
+            "¡Feliz cumpleaños, Ana! 🎂 Que lo pases genial".into(),
+        ));
+    let room = app.client.state().selected.clone().unwrap_or_default();
+    app.client
+        .app
+        .state
+        .scheduled
+        .push(yapfast_core::application::Scheduled {
+            id: "s1".into(),
+            room,
+            place: "#general".into(),
+            body: "Recordad: partida a las 22:00 en el canal de voz".into(),
+            at: yapfast_core::clock::now_ms() + 3 * 3600 * 1000,
+            ..Default::default()
+        });
+    let _ = app.update(Message::Schedule(crate::schedule::Event::Open));
+    save(&app, "programar.png");
+    let _ = app.update(Message::Schedule(crate::schedule::Event::Close));
+    app.client.app.state.scheduled.clear();
+    // DiscFast+'s export, under way and then done.
+    app.client.app.state.export = Some(yapfast_core::application::ExportJob {
+        room: String::new(),
+        title: "Amigos - #general".into(),
+        messages: 12480,
+        files: 312,
+        result: None,
+    });
+    save(&app, "exportar.png");
+    if let Some(job) = app.client.app.state.export.as_mut() {
+        job.result = Some(Ok(
+            "C:\\Users\\Poxi\\Documents\\DiscFast\\Amigos - #general 2026-12-18 19.30\\index.html"
+                .into(),
+        ));
+    }
+    save(&app, "exportado.png");
+    app.client.app.state.export = None;
+    // DiscFast+'s transcript under a voice message.
+    app.layout.prefs.transcribe = Some(true);
+    let mut voiced = String::new();
+    super::change(&mut app, |state| {
+        let mut messages: Vec<_> = state.messages.iter().cloned().collect();
+        let last = messages.len() - 1;
+        let message = std::sync::Arc::make_mut(&mut messages[last]);
+        message.voice = Some(yapfast_core::chat::VoiceMessage {
+            duration_ms: 7_200,
+            waveform: std::sync::Arc::from(
+                (0..64)
+                    .map(|at| ((at * 37) % 200 + 40) as u8)
+                    .collect::<Vec<u8>>(),
+            ),
+        });
+        message.body = String::new();
+        message.attachments = vec![yapfast_core::chat::Attachment {
+            name: "voice-message.ogg".into(),
+            size: None,
+            image: false,
+            dimensions: None,
+            preview: None,
+            preview_failed: false,
+            placement: yapfast_core::chat::Placement::Message,
+            from_embed: false,
+            gif: None,
+            spoiler: false,
+            video: false,
+            audio: false,
+            url: Some("https://example.com/voice-message.ogg".into()),
+            description: None,
+        }];
+        voiced = message.item.clone();
+        state.messages = std::sync::Arc::new(messages);
+    });
+    app.client.app.state.transcripts.insert(
+        voiced,
+        yapfast_core::chat::Transcript::Done(
+            "Hola, esto es una prueba del transcriptor de DiscFast. Esta noche jugamos a las 10 en el canal de voz.".into(),
+        ),
+    );
+    save(&app, "transcripcion.png");
+    app.layout.prefs.transcribe = None;
+    app.client
+        .dispatch(yapfast_core::application::Action::SetDraft(String::new()));
     // The mini player above the card: folded, the radio, then Spotify.
     super::change(&mut app, |state| {
         use yapfast_core::yapfast_discord::radio::Station;

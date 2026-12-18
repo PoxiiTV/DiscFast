@@ -9,3 +9,14 @@ rustflags = [
 # lld needed to link libwebrtc.a successfully on aarch64-linux
 [target.aarch64-unknown-linux-gnu]
 rustflags = ["-C", "link-arg=-fuse-ld=lld"]
+
+# DiscFast+'s transcription (whisper.cpp): built for any x86-64 CPU of the
+# last decade with AVX2, not for this computer's alone (GGML_NATIVE), which
+# MSVC builds without AVX2 at all and other computers may not run.
+[env]
+GGML_NATIVE = "OFF"
+GGML_AVX = "ON"
+GGML_AVX2 = "ON"
+GGML_FMA = "ON"
+GGML_F16C = "ON"
+GGML_BMI2 = "ON"

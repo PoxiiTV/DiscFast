@@ -293,3 +293,29 @@ fn allowing_always_or_everything_is_confirmed_first() {
     remote(&mut app, Event::Confirmed);
     assert!(!shows(&app, "Yes, always"), "done once confirmed");
 }
+
+#[test]
+fn a_scam_link_asks_first_in_red_with_the_guard_on() {
+    use crate::app::Message;
+    use yapfast_core::yapfast_discord::scam;
+    let (mut app, _folder) = preview();
+    let follow = |app: &mut crate::app::App, link: &str| {
+        let _ = app.update(Message::Link(link.into(), iced::Point::ORIGIN));
+    };
+    scam::set_offline(true);
+    follow(&mut app, "https://discord-nitro.gift/claim");
+    assert_eq!(
+        app.leaving.as_deref(),
+        Some("https://discord-nitro.gift/claim")
+    );
+    assert!(shows(&app, "This link looks like a scam"));
+    assert!(shows(&app, "Open anyway"));
+    let _ = app.update(Message::Dialog(crate::dialogs::Event::Leave(false)));
+    assert_eq!(app.leaving, None);
+    // A plain link opens at once, as it does without the guard.
+    follow(&mut app, "https://example.com/page");
+    assert_eq!(app.leaving, None);
+    scam::set_offline(false);
+    follow(&mut app, "https://discord-nitro.gift/claim");
+    assert_eq!(app.leaving, None, "the guard off, it opens");
+}

@@ -246,6 +246,8 @@ pub struct Layout {
     pub reactions: HashMap<String, u32>,
     pub sticker_uses: Vec<KeptSticker>,
     pub sticker_favorites: Vec<KeptSticker>,
+    /// DiscFast+'s scheduled messages, waiting for their time.
+    pub scheduled: Vec<yapfast_core::application::Scheduled>,
     /// The Keybinds page's keybinds, in its order.
     pub keybinds: Vec<Binding>,
     /// The plugin keybind actions whose suggested keys were offered once
@@ -390,6 +392,24 @@ pub struct Prefs {
     pub friend_alerts: Option<bool>,
     pub activity_button: Option<bool>,
     pub platforms: Option<bool>,
+    /// DiscFast+: files larger than Discord takes go as a link, off unless
+    /// turned on.
+    pub big_files: Option<bool>,
+    /// DiscFast+: links to scam sites show in red and ask first, off unless
+    /// turned on.
+    pub scam_guard: Option<bool>,
+    /// DiscFast+: the composer's clock schedules the draft, off unless
+    /// turned on.
+    pub schedule_messages: Option<bool>,
+    /// DiscFast+: conversations' menus offer exporting them, off unless
+    /// turned on.
+    pub export_chats: Option<bool>,
+    /// DiscFast+: the soundboard lists the person's own sound files to play
+    /// into calls, off unless turned on.
+    pub own_sounds: Option<bool>,
+    /// DiscFast+: voice messages offer their words, made on this computer,
+    /// off unless turned on.
+    pub transcribe: Option<bool>,
     /// DiscFast's remote control: the panel's name, and whether this
     /// computer's agent runs, started again with DiscFast.
     pub remote_name: Option<String>,
@@ -1000,6 +1020,8 @@ impl Layout {
             Action::StripTracking(self.prefs.strip_tracking.unwrap_or(true)),
             Action::NitroFast(self.prefs.nitro_fast.unwrap_or(true)),
             Action::SplitLong(self.prefs.split_long.unwrap_or(true)),
+            Action::BigFiles(self.prefs.big_files.unwrap_or(false)),
+            Action::ExportChats(self.prefs.export_chats.unwrap_or(false)),
             Action::KeepDeleted(self.prefs.keep_deleted.unwrap_or(true)),
             Action::HideNameplates(!self.prefs.nameplates.unwrap_or(true)),
         ]
@@ -1019,6 +1041,7 @@ impl Layout {
                 .map(KeptSticker::sticker)
                 .collect(),
         );
+        app.remember_scheduled(self.scheduled.clone());
         app.remember_sticker_uses(
             self.sticker_uses
                 .iter()
@@ -1038,6 +1061,10 @@ impl Layout {
         if app.reaction_uses() != &self.reactions {
             self.reactions.clone_from(app.reaction_uses());
             store(root, "reactions", &self.reactions);
+        }
+        if app.scheduled() != self.scheduled.as_slice() {
+            self.scheduled = app.scheduled().to_vec();
+            store(root, "scheduled", &self.scheduled);
         }
         let uses = app.sticker_uses();
         if uses.len() != self.sticker_uses.len()

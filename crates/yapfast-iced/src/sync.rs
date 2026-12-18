@@ -464,6 +464,12 @@ impl App {
         let marks = (state.first_unread.clone(), state.seen.clone());
         let edge_changed = std::mem::take(&mut self.timeline.edge_changed);
         let messages_changed = !Arc::ptr_eq(&self.timeline.messages, &self.client.state().messages);
+        // A transcript that came or moved on lays its row out again.
+        let transcripts = transcripts_key(self.client.state());
+        if transcripts != self.timeline.transcripts_for {
+            self.timeline.transcripts_for = transcripts;
+            self.remeasure();
+        }
         if messages_changed || edge_changed || self.timeline.marks_for != marks {
             self.timeline.marks_for = marks;
             // While someone reads earlier messages, what they read stays
@@ -924,6 +930,7 @@ impl App {
             || !state.plugin_sent_by.is_empty()
             || state.nitro_fast
             || !state.translations.is_empty()
+            || !state.transcripts.is_empty()
             || !state.edit_history.is_empty();
         #[cfg(not(feature = "plugins"))]
         let decorated = false;
@@ -1590,4 +1597,17 @@ fn save_for_plugin(ask: yapfast_core::application::plugins::SaveAsk) -> Task<Mes
         },
         move |saved| Message::PluginSaved(plugin.clone(), call, saved),
     )
+}
+
+/// The transcripts as they stand, to notice one changing.
+fn transcripts_key(state: &yapfast_core::application::AppState) -> u64 {
+    use std::hash::{Hash, Hasher};
+    if state.transcripts.is_empty() {
+        return 0;
+    }
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    let mut each: Vec<_> = state.transcripts.iter().collect();
+    each.sort_by(|a, b| a.0.cmp(b.0));
+    each.hash(&mut hasher);
+    hasher.finish()
 }

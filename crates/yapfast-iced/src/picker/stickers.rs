@@ -87,7 +87,7 @@ impl Picker {
     pub(super) fn build_stickers(&mut self, cx: &Cx<'_>) {
         let state = cx.state();
         let picker_state = &state.stickers;
-        let nitro = cx.client.app.discord_nitro();
+        let nitro = cx.client.app.discord_sticker_nitro();
         let listed = picker_state.listed(nitro);
         let mut hasher = std::hash::DefaultHasher::new();
         picker_state.query.hash(&mut hasher);

@@ -1478,6 +1478,23 @@ fn composer_box<'a>(ctx: crate::ctx::Ctx<'a>, look: &Look) -> Element<'a, Messag
                 .into(),
         ));
     }
+    // DiscFast+: the draft kept to go later.
+    if look.enabled
+        && !commanding
+        && ctx.layout.prefs.schedule_messages.unwrap_or(false)
+        && state.can_schedule()
+    {
+        buttons = buttons.push(lift(
+            ctx.look
+                .icon_button(
+                    Icon::Clock,
+                    "Schedule message",
+                    Some(Message::Schedule(crate::schedule::Event::Open)),
+                )
+                .size(32.0, 22)
+                .into(),
+        ));
+    }
     // A plugin's buttons sit with Yapfast's own, before the emoji's. They
     // answer about the open room, as the composer's `composer.*` calls do.
     #[cfg(feature = "plugins")]

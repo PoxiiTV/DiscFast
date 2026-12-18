@@ -31,6 +31,7 @@ mod connected_apps;
 mod cosmetics;
 mod discord_account;
 mod ephemeral;
+mod export;
 mod forum;
 mod gifs;
 mod gift;
@@ -55,6 +56,7 @@ mod profile_editor;
 mod profiles;
 mod reactions;
 mod rooms;
+mod scheduled;
 mod scheduled_event;
 mod server;
 mod server_settings;
@@ -117,6 +119,8 @@ pub use server_settings::{
     TemplatePage, TransferAsk, WELCOME, WELCOME_STICKER, emoji_name,
 };
 pub use slash::{CommandDraft, CommandRow, OptionDraft};
+pub use export::ExportJob;
+pub use scheduled::Scheduled;
 pub use stickers::{
     FREQUENT_STICKERS, SEARCH_RESULTS, ServerStickers, StickerPicker, StickerPicture, StickerUse,
 };
@@ -815,6 +819,12 @@ pub struct AppState {
     /// DiscFast+: a Discord message longer than Discord takes goes as
     /// several (`crate::split`).
     pub split_long: bool,
+    /// DiscFast+'s big files: one larger than Discord takes goes to a file
+    /// host, up to [`yapfast_discord::file_host::LITTERBOX_MAX`], and the
+    /// message carries its link.
+    pub big_files: bool,
+    /// DiscFast+: conversations' menus offer saving them whole.
+    pub export_chats: bool,
     /// DiscFast+'s message logger: a message someone deletes stays on
     /// screen, flagged (`plugins::retention`), and what an edited one said
     /// before is kept, by item, oldest first.
@@ -1156,6 +1166,10 @@ pub struct AppState {
     pub favorite_gifs_changed: u32,
     /// The sticker picker, and Discord's default packs once they came.
     pub stickers: StickerPicker,
+    /// DiscFast+'s scheduled messages, waiting for their time.
+    pub scheduled: Vec<Scheduled>,
+    /// DiscFast+'s chat export under way, or done until its dialog closes.
+    pub export: Option<ExportJob>,
     pub add_people: Option<AddPeople>,
     pub group_edit: Option<GroupEdit>,
     /// Resolved inline invite cards for invite links seen in messages (bounded).
@@ -1168,6 +1182,9 @@ pub struct AppState {
     pub video: Option<chat::Video>,
     /// The voice message playing, or paused, in the selected room.
     pub voice_message: Option<chat::VoicePlayback>,
+    /// DiscFast+'s voice message transcripts, by item, while the
+    /// conversation is open.
+    pub transcripts: HashMap<String, chat::Transcript>,
     /// Active voice message being recorded in the composer.
     pub voice_recording: Option<VoiceRecording>,
     /// How fast and loud voice messages play, until Yapfast closes.
@@ -1890,8 +1907,20 @@ impl AppState {
     /// Why files dropped on the window can't go with the next message, if
     /// they can't.
     pub fn drop_refusal(&self, paths: &[PathBuf]) -> Option<chat::Refusal> {
-        let limit = self.selected_room().map_or(0, |room| room.upload_limit);
+        let limit = self.selected_room().map_or(0, |room| self.file_limit(room));
         chat::Refusal::of(paths, self.staged().len(), limit)
+    }
+
+    /// The largest file a message in `room` may carry: the room's limit or,
+    /// with DiscFast+'s big files in a Discord room, what the file host takes.
+    pub fn file_limit(&self, room: &ChatRoom) -> u64 {
+        #[cfg(feature = "discord")]
+        if self.big_files && room.upload_limit > 0 && Network::of(&room.id) == Network::Discord {
+            return room
+                .upload_limit
+                .max(yapfast_discord::file_host::LITTERBOX_MAX);
+        }
+        room.upload_limit
     }
 
     /// Where files dropped on the window go, as Discord's client names it:
@@ -2596,6 +2625,18 @@ pub enum Action {
     SearchStickers(String),
     /// Send a sticker, by its id, as a message of its own.
     PickSticker(String),
+    /// DiscFast+: keep the open room's draft to go at this time, in Unix
+    /// milliseconds; let a scheduled message go; send those due.
+    Schedule(u64),
+    Unschedule(String),
+    SendDue,
+    /// DiscFast+: turn the voice message `item` into words.
+    Transcribe(String),
+    /// DiscFast+: save a Discord conversation whole, with its files; stop
+    /// the export under way; close its dialog.
+    ExportChat(String),
+    StopExport,
+    CloseExport,
     /// Star an emoji among the Discord account's favourites, or let it go, by
     /// the name Discord's settings keep it by: a custom emoji's id, or a
     /// Unicode emoji's Discord name.
@@ -3109,6 +3150,10 @@ pub enum Action {
     NitroFast(bool),
     /// DiscFast+: splits long messages or not; see [`AppState::split_long`].
     SplitLong(bool),
+    /// DiscFast+'s big files on or off; see [`AppState::big_files`].
+    BigFiles(bool),
+    /// DiscFast+'s chat export offered or not; see [`AppState::export_chats`].
+    ExportChats(bool),
     /// DiscFast+'s message logger on or off; see [`AppState::keep_deleted`].
     KeepDeleted(bool),
     /// DiscFast's remote control: pair with the agent showing this code,
@@ -5040,6 +5085,40 @@ impl Application {
             Action::StickersShown(shown) => self.stickers_shown(shown),
             Action::SearchStickers(query) => self.search_stickers(query),
             Action::PickSticker(id) => self.pick_sticker(id),
+            Action::Schedule(at) => self.schedule(at),
+            Action::Unschedule(id) => self.unschedule(&id),
+            Action::SendDue => self.send_due(),
+            Action::Transcribe(item) => {
+                let Some(room) = self.state.selected.clone() else {
+                    return vec![];
+                };
+                let busy = matches!(
+                    self.state.transcripts.get(&item),
+                    Some(chat::Transcript::Fetching(_) | chat::Transcript::Working)
+                );
+                if busy {
+                    return vec![];
+                }
+                self.state
+                    .transcripts
+                    .insert(item.clone(), chat::Transcript::Working);
+                vec![Effect::Backend(Command::TranscribeVoiceMessage { room, item })]
+            }
+            Action::ExportChat(room) => self.export_chat(room),
+            Action::StopExport => vec![Effect::Backend(Command::Discord(
+                DiscordCommand::StopExport,
+            ))],
+            Action::CloseExport => {
+                if self
+                    .state
+                    .export
+                    .as_ref()
+                    .is_some_and(|job| job.result.is_some())
+                {
+                    self.state.export = None;
+                }
+                vec![]
+            }
             Action::FavoriteSticker(id) => self.favorite_sticker(id),
             Action::FavoriteEmoji(key) => self.favorite_emoji(key),
             Action::CloseGifs => self.close_gifs(),
@@ -5776,6 +5855,14 @@ impl Application {
                 }
                 vec![]
             }
+            Action::BigFiles(on) => {
+                self.state.big_files = on;
+                vec![]
+            }
+            Action::ExportChats(on) => {
+                self.state.export_chats = on;
+                vec![]
+            }
             Action::NitroFast(on) => {
                 self.state.nitro_fast = on;
                 self.state.stickers.nitro_fast = on;
@@ -6064,6 +6151,9 @@ impl Application {
             Event::Video(video) => {
                 self.state.video = video.filter(|video| self.state.shows_room(&video.room));
             }
+            Event::Transcript { item, transcript } => {
+                self.state.transcripts.insert(item, transcript);
+            }
             Event::VoiceMessage(playback) => {
                 // One that played to its end, for a plugin's loop: it was
                 // playing, and comes back stopped at its start.
@@ -6307,6 +6397,9 @@ impl Application {
             Event::KeptStickerPacks(packs) => return self.kept_sticker_packs_came(packs),
             Event::StickerPicture { url, picture } => self.sticker_picture_came(url, picture),
             Event::StickerSent { room, result } => self.sticker_sent(room, result),
+            Event::ScheduledSent { id, result } => self.scheduled_sent(&id, result),
+            Event::ExportProgress { messages, files } => self.export_progress(messages, files),
+            Event::Exported(result) => self.exported(result),
             Event::Reactors {
                 item,
                 key,
@@ -6914,6 +7007,19 @@ impl Application {
                 .account
                 .as_ref()
                 .is_some_and(|account| account.premium_type > 0);
+        }
+        false
+    }
+
+    /// The Discord account's Nitro lets it send another server's stickers:
+    /// full Nitro only, as Nitro Basic covers emoji but not stickers.
+    pub fn discord_sticker_nitro(&self) -> bool {
+        #[cfg(feature = "discord")]
+        if let Some(snapshot) = &self.discord {
+            return snapshot
+                .account
+                .as_ref()
+                .is_some_and(|account| account.premium_type == 2);
         }
         false
     }

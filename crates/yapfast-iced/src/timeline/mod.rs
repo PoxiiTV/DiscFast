@@ -227,6 +227,8 @@ pub struct Timeline {
     /// The "New" divider's message and the last read, as the looks were
     /// worked out for.
     pub marks_for: (Option<String>, Option<String>),
+    /// The transcripts the rows were laid out with (`sync::transcripts_key`).
+    pub transcripts_for: u64,
     /// The history's edge changed since the rows' heights were worked out.
     pub edge_changed: bool,
     /// The viewport: its distance from the end, which the scrollable
@@ -327,6 +329,7 @@ impl Timeline {
             pressed_link: None,
             last_release: None,
             marks_for: (None, None),
+            transcripts_for: 0,
             edge_changed: false,
             from_end: 0.0,
             moves: Default::default(),

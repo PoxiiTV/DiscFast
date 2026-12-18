@@ -572,12 +572,23 @@ impl Application {
     }
 
     pub(super) fn outgoing_files(&self, id: &str) -> Vec<chat::OutgoingFile> {
+        // One larger than the room takes was staged for DiscFast+'s big
+        // files, and goes as a link.
+        let limit = self
+            .state
+            .rooms
+            .iter()
+            .find(|room| room.id == id)
+            .map_or(u64::MAX, |room| room.upload_limit);
         self.state
             .staged
             .get(id)
             .into_iter()
             .flatten()
-            .map(chat::OutgoingFile::from)
+            .map(|file| chat::OutgoingFile {
+                linked: file.size > limit,
+                ..chat::OutgoingFile::from(file)
+            })
             .collect()
     }
 
@@ -737,12 +748,12 @@ impl Application {
     /// Adds files to a room's next message, up to as many and as large as
     /// it takes, saying why any can't go.
     fn stage_in(&mut self, id: String, paths: Vec<PathBuf>) {
-        let Some(limit) = self
+        let Some((limit, discord_limit)) = self
             .state
             .rooms
             .iter()
             .find(|room| room.id == id)
-            .map(|room| room.upload_limit)
+            .map(|room| (self.state.file_limit(room), room.upload_limit))
         else {
             return;
         };
@@ -772,9 +783,29 @@ impl Application {
                 Err(error) => problem = problem.or(Some(error)),
             }
         }
+        // DiscFast+'s big files: one past Discord's limit goes as a link,
+        // which says so, and how long the link lasts.
+        let linked = files.iter().filter(|file| file.size > discord_limit);
+        let notice = linked.max_by_key(|file| file.size).map(|file| {
+            #[cfg(feature = "discord")]
+            let temporary = file.size > yapfast_discord::file_host::CATBOX_MAX;
+            #[cfg(not(feature = "discord"))]
+            let temporary = false;
+            if temporary {
+                format!(
+                    "{} goes as a link, as Discord doesn't take files that large. The link lasts 3 days.",
+                    file.name
+                )
+            } else {
+                format!(
+                    "{} goes as a link, as Discord doesn't take files that large.",
+                    file.name
+                )
+            }
+        });
         let staged = self.state.staged.entry(id).or_default();
         staged.extend(files);
-        self.state.notice = problem;
+        self.state.notice = problem.or(notice);
     }
 
     /// Leave reply mode.

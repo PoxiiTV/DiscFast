@@ -68,6 +68,36 @@ impl<'a> Page<'a> {
                     Pref::KeepDeleted,
                 ))
                 .push(self.flip(Key::SplitLong, split, Pref::SplitLong))
+                .push(self.flip(
+                    Key::Transcribe,
+                    prefs.transcribe.unwrap_or(false),
+                    Pref::Transcribe,
+                ))
+                .push(self.flip(
+                    Key::OwnSounds,
+                    prefs.own_sounds.unwrap_or(false),
+                    Pref::OwnSounds,
+                ))
+                .push(self.flip(
+                    Key::ExportChats,
+                    prefs.export_chats.unwrap_or(false),
+                    Pref::ExportChats,
+                ))
+                .push(self.flip(
+                    Key::ScheduleMessages,
+                    prefs.schedule_messages.unwrap_or(false),
+                    Pref::ScheduleMessages,
+                ))
+                .push(self.flip(
+                    Key::ScamGuard,
+                    prefs.scam_guard.unwrap_or(false),
+                    Pref::ScamGuard,
+                ))
+                .push(self.flip(
+                    Key::BigFiles,
+                    prefs.big_files.unwrap_or(false),
+                    Pref::BigFiles,
+                ))
                 .push(
                     self.switch(
                         Key::GhostTyping,

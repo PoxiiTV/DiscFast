@@ -106,6 +106,9 @@ pub(crate) struct Sending {
     pub playing: Arc<AtomicBool>,
     /// Samples dropped from the buffer as too old, counted by its writer.
     pub dropped: Arc<AtomicU64>,
+    /// DiscFast+'s sounds played into the call, sent with the microphone or
+    /// without it.
+    pub injected: Arc<Mutex<VecDeque<f32>>>,
 }
 
 /// Orders for a running call.
@@ -326,6 +329,26 @@ fn take_frame(buffer: &mut VecDeque<f32>, pcm: &mut [f32]) -> bool {
     let length = pcm.len();
     for (out, sample) in pcm.iter_mut().zip(buffer.drain(..length)) {
         *out = sample;
+    }
+    true
+}
+
+/// Mixes the next 20 ms of a sound played into the call into `pcm`: over
+/// the microphone's frame when `over` it, or in place of one, the end of a
+/// sound padded with silence. Says whether any sound went in.
+fn mix_injected(injected: &mut VecDeque<f32>, pcm: &mut [f32], over: bool) -> bool {
+    if injected.is_empty() {
+        return false;
+    }
+    let length = injected.len().min(pcm.len());
+    let mut sound = injected.drain(..length);
+    for out in pcm.iter_mut() {
+        let sample = sound.next().unwrap_or(0.0);
+        *out = if over {
+            (*out + sample).clamp(-1.0, 1.0)
+        } else {
+            sample
+        };
     }
     true
 }
@@ -870,16 +893,26 @@ impl Media {
         let taken = {
             let sending = lock(sending);
             match sending.as_ref() {
-                Some(sending) if sending.playing.load(Ordering::Relaxed) => {
-                    let mut buffer = lock(&sending.buffer);
-                    let dropped = sending.dropped.swap(0, Ordering::Relaxed);
-                    // It waits interleaved; the diagnostics count
-                    // samples of each channel, as a frame does.
-                    let waiting = buffer.len() / usize::from(crate::voice::CHANNELS);
-                    self.diagnostics.microphone(waiting, dropped);
-                    Some(take_frame(&mut buffer, &mut self.pcm))
+                Some(sending) => {
+                    let microphone = sending.playing.load(Ordering::Relaxed).then(|| {
+                        let mut buffer = lock(&sending.buffer);
+                        let dropped = sending.dropped.swap(0, Ordering::Relaxed);
+                        // It waits interleaved; the diagnostics count
+                        // samples of each channel, as a frame does.
+                        let waiting = buffer.len() / usize::from(crate::voice::CHANNELS);
+                        self.diagnostics.microphone(waiting, dropped);
+                        take_frame(&mut buffer, &mut self.pcm)
+                    });
+                    // A sound played into the call goes out with the
+                    // microphone's frame, or alone while it's quiet.
+                    let over = microphone == Some(true);
+                    if mix_injected(&mut lock(&sending.injected), &mut self.pcm, over) {
+                        Some(true)
+                    } else {
+                        microphone
+                    }
                 }
-                _ => None,
+                None => None,
             }
         };
         if taken == Some(false) {
@@ -1407,6 +1440,26 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn a_sound_played_into_the_call_goes_over_the_microphone_or_alone() {
+        let mut injected: VecDeque<f32> = std::iter::repeat_n(0.5, 5).collect();
+        let mut pcm = [0.25_f32, 0.75, 0.25, 0.75, -0.25, 0.0];
+        assert!(mix_injected(&mut injected, &mut pcm, true));
+        // Added to the voice, never past full scale.
+        assert_eq!(pcm[..5], [0.75, 1.0, 0.75, 1.0, 0.25]);
+        assert_eq!(pcm[5], 0.0, "past the sound's end, the voice alone");
+        assert!(injected.is_empty());
+        // Without the microphone: the sound alone, its end padded quiet.
+        let mut injected: VecDeque<f32> = std::iter::repeat_n(0.5, 2).collect();
+        let mut pcm = [0.9_f32; 4];
+        assert!(mix_injected(&mut injected, &mut pcm, false));
+        assert_eq!(pcm, [0.5, 0.5, 0.0, 0.0]);
+        // Nothing playing changes nothing.
+        let mut pcm = [0.3_f32; 4];
+        assert!(!mix_injected(&mut VecDeque::new(), &mut pcm, true));
+        assert_eq!(pcm, [0.3; 4]);
+    }
 
     #[test]
     fn a_tick_takes_only_a_whole_frame_of_the_microphone() {

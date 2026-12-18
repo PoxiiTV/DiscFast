@@ -39,6 +39,7 @@ mod friend_alerts;
 mod platforms;
 mod mini_player;
 mod remote_panel;
+mod schedule;
 mod arrange;
 mod away;
 mod banners;
@@ -67,6 +68,7 @@ mod slot;
 mod system_clock;
 use yapfast_iced_kit::dialog;
 mod dialogs;
+mod export_dialog;
 mod discover;
 mod edit;
 // build.rs packs Twemoji with it; here its test runs.

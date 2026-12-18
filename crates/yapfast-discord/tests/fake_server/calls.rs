@@ -1948,3 +1948,75 @@ async fn lists_who_the_voice_server_says_is_in_the_call() {
     snapshot_where(discord, |snapshot| !listed(snapshot)).await;
     call.leave();
 }
+
+/// DiscFast+'s own sounds: a sound played into the call goes out with the
+/// microphone's gate shut, as if spoken, and stops at its end.
+#[tokio::test]
+#[ignore = "starts testing/fake_discord.ts with bun; run scripts/test-fake-discord"]
+async fn a_sound_played_into_the_call_goes_out_with_the_microphone_quiet() {
+    let Fixture {
+        _fake,
+        discord,
+        server,
+        guild,
+        lounge,
+        ..
+    } = Fixture::start("a_sound_played_into_the_call_goes_out_with_the_microphone_quiet").await;
+    let assigned = discord.join(&guild, &lounge).await.unwrap();
+    let mut call = timeout(
+        WAIT,
+        Call::connect(&assigned, &guild, &lounge, Arc::new(Quiet)),
+    )
+    .await
+    .expect("timed out connecting to voice")
+    .unwrap();
+    let (microphone, input) = yapfast_discord::voice::live_microphone();
+    let track = call.play(input);
+    // The voice gate shut, as while quiet or with push to talk up.
+    track.pause().unwrap();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let before = call_audio(server, &assigned.token)["packets"]
+        .as_u64()
+        .unwrap_or(0);
+    // A second of a tone, as a file decodes to: 48 kHz stereo.
+    let tone: Vec<f32> = (0..48_000)
+        .flat_map(|at| {
+            let sample = (at as f32 / 48_000.0 * 440.0 * std::f32::consts::TAU).sin() * 0.4;
+            [sample, sample]
+        })
+        .collect();
+    microphone.inject(&tone);
+    assert!(microphone.injecting());
+    until("the sound went out", || {
+        call_audio(server, &assigned.token)["packets"]
+            .as_u64()
+            .unwrap_or(0)
+            >= before + 45
+    })
+    .await;
+    // Played out, nothing more goes but the few frames of silence after.
+    until("the sound ended", || !microphone.injecting()).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let after = call_audio(server, &assigned.token)["packets"]
+        .as_u64()
+        .unwrap_or(0);
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(
+        call_audio(server, &assigned.token)["packets"]
+            .as_u64()
+            .unwrap_or(0),
+        after,
+        "nothing goes once the sound is over"
+    );
+    let speaking: serde_json::Value =
+        serde_json::from_str(&control(server, "GET", "/_control/voice-audio", "")).unwrap();
+    assert!(
+        speaking
+            .as_object()
+            .unwrap()
+            .values()
+            .any(|call| call["spoke"] == true),
+        "it said it was speaking: {speaking}"
+    );
+    call.leave();
+}

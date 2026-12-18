@@ -814,6 +814,36 @@ fn a_voice_message(app: &mut crate::app::App) {
 }
 
 #[test]
+fn a_voice_messages_transcript_shows_under_it_once_turned_on() {
+    use yapfast_core::chat::Transcript;
+    let (mut app, _folder) = preview();
+    a_voice_message(&mut app);
+    let item = app.client.state().messages[0].item.clone();
+    app.client.app.state.transcripts.insert(
+        item.clone(),
+        Transcript::Done("Nos vemos a las diez".into()),
+    );
+    assert!(!shows(&app, "Nos vemos a las diez"), "off, nothing of it");
+    app.layout.prefs.transcribe = Some(true);
+    assert!(shows(&app, "Nos vemos a las diez"));
+    app.client
+        .app
+        .state
+        .transcripts
+        .insert(item.clone(), Transcript::Fetching(40));
+    assert!(shows(
+        &app,
+        "Downloading the transcription model, only this once: 40%"
+    ));
+    app.client
+        .app
+        .state
+        .transcripts
+        .insert(item, Transcript::Working);
+    assert!(shows(&app, "Transcribing…"));
+}
+
+#[test]
 fn a_voice_messages_speed_and_mute_always_show_with_animations_off() {
     let (mut app, _folder) = preview();
     a_voice_message(&mut app);

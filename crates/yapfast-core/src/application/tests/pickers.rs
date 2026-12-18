@@ -826,6 +826,23 @@ fn the_sticker_picker_opens_sends_and_lists_the_servers_stickers() {
     assert_eq!(app.sticker_uses().len(), 1);
     assert!(app.sticker_uses()[0].uses >= 1);
 
+    // NitroFAST: another server's sticker goes as its picture's link, never
+    // as a sticker Discord would refuse, though the picker closes as it's
+    // picked.
+    app.dispatch(Action::NitroFast(true));
+    app.dispatch(Action::OpenStickers);
+    app.state.stickers.server_for = Some("99".into());
+    let sent = backend(app.dispatch(Action::PickSticker("5".into())));
+    assert!(!sent.is_empty(), "something is sent");
+    assert!(
+        !sent
+            .iter()
+            .any(|command| matches!(command, Command::Discord(DiscordCommand::SendSticker { .. }))),
+        "sent as a link, not as a sticker"
+    );
+    app.dispatch(Action::NitroFast(false));
+    app.dispatch(Action::OpenStickers);
+
     // The search keeps the stickers whose names hold it, and Enter picks the
     // first of those.
     app.dispatch(Action::SearchStickers("part".into()));

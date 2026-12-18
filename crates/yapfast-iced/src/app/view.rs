@@ -924,6 +924,12 @@ impl App {
         if let Some(panel) = crate::remote_panel::view(self.ctx()) {
             layers = layers.push(panel);
         }
+        if let Some(dialog) = crate::schedule::view(&self.schedule, self.ctx()) {
+            layers = layers.push(dialog);
+        }
+        if let Some(dialog) = crate::export_dialog::view(self.ctx()) {
+            layers = layers.push(dialog);
+        }
         if let Some(shown) = &self.permissions {
             layers = layers.push(crate::permissions::view(shown, self.ctx()));
         }

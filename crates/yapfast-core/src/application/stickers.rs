@@ -679,7 +679,7 @@ impl Application {
         let picked = self
             .state
             .stickers
-            .listed(self.discord_nitro())
+            .listed(self.discord_sticker_nitro())
             .into_iter()
             .flat_map(|collection| collection.stickers)
             .find(|(sticker, _)| sticker.id == id)
@@ -718,14 +718,15 @@ impl Application {
             Some(Compose::Reply { item, ping, .. }) => (Some(item.clone()), !ping),
             _ => (None, false),
         };
-        let mut effects = self.close_stickers();
         // NitroFAST: a sticker Discord wouldn't send goes as its picture's
-        // link, a message of its own as the sticker would be.
-        if self
+        // link, a message of its own as the sticker would be. Asked before
+        // the picker closes, which lets go of the servers' lists it reads.
+        let link = self
             .state
             .stickers
-            .needs_link(&sticker.id, self.discord_nitro())
-        {
+            .needs_link(&sticker.id, self.discord_sticker_nitro());
+        let mut effects = self.close_stickers();
+        if link {
             let link =
                 crate::nitro_fast::sticker_link(&sticker.id, &sticker.name, sticker.format == GIF);
             let compose = self.state.compose.get(&room).cloned();
@@ -784,7 +785,7 @@ impl Application {
             picker.favorites.retain(|sticker| sticker.id != id);
             picker.discord_favorites.retain(|known| *known != id);
         } else {
-            let nitro = self.discord_nitro();
+            let nitro = self.discord_sticker_nitro();
             let Some(sticker) = self
                 .state
                 .stickers

@@ -613,28 +613,79 @@ pub fn leaving_view<'a>(
     let offers = offers_view(link, cx);
     #[cfg(not(feature = "plugins"))]
     let offers: Option<Element<'a, Message>> = None;
+    // DiscFast+'s scam guard: a suspect link says why, in red, and going
+    // on is the lesser choice.
+    use yapfast_core::yapfast_discord::scam::{self, Why};
+    let scam = scam::check(link);
     let mut body = column![
         text("Leaving DiscFast")
             .size(18)
             .font(BOLD)
             .color(theme.text),
-        text(lead).size(15).color(theme.secondary),
-        text(yapfast_core::links::host(link))
-            .size(17)
-            .font(BOLD)
-            .color(theme.text),
-        container(
-            text(link)
-                .size(14)
-                .color(theme.secondary)
-                .wrapping(text::Wrapping::Glyph),
-        )
-        .padding([8, 10])
-        .width(Length::Fill)
-        .style(move |_| crate::style::rounded(sunken, 6)),
     ]
     .spacing(12)
     .padding(20);
+    if let Some(why) = scam {
+        let why = match why {
+            Why::Known => "This site is on the list of known scam sites.",
+            Why::Lookalike => "This site's name copies Discord's or Steam's, but it isn't theirs.",
+        };
+        body = body.push(
+            container(
+                row![
+                    cx.look
+                        .glyph(crate::pictures::Icon::TriangleAlert, 18, theme.danger)
+                        .boxed(18),
+                    column![
+                        text("This link looks like a scam")
+                            .size(15)
+                            .font(BOLD)
+                            .color(theme.danger),
+                        text(why).size(14).color(theme.secondary),
+                        text("Never sign in or type a password there.")
+                            .size(14)
+                            .color(theme.secondary),
+                    ]
+                    .spacing(4)
+                    .width(Length::Fill),
+                ]
+                .spacing(10),
+            )
+            .padding(12)
+            .width(Length::Fill)
+            .style(move |_| iced::widget::container::Style {
+                border: iced::Border {
+                    color: theme.danger,
+                    width: 1.0,
+                    radius: 8.0.into(),
+                },
+                ..Default::default()
+            }),
+        );
+    }
+    body = body.push(text(lead).size(15).color(theme.secondary));
+    body = body
+        .push(
+            text(yapfast_core::links::host(link))
+                .size(17)
+                .font(BOLD)
+                .color(if scam.is_some() {
+                    theme.danger
+                } else {
+                    theme.text
+                }),
+        )
+        .push(
+            container(
+                text(link)
+                    .size(14)
+                    .color(theme.secondary)
+                    .wrapping(text::Wrapping::Glyph),
+            )
+            .padding([8, 10])
+            .width(Length::Fill)
+            .style(move |_| crate::style::rounded(sunken, 6)),
+        );
     if let Some(offers) = offers {
         body = body.push(offers);
     }
@@ -644,13 +695,25 @@ pub fn leaving_view<'a>(
             action(
                 theme,
                 "Go back",
-                Kind::Ghost,
+                if scam.is_some() {
+                    Kind::Primary
+                } else {
+                    Kind::Ghost
+                },
                 Some(Message::Dialog(Event::Leave(false)))
             ),
             action(
                 theme,
-                "Visit site",
-                Kind::Primary,
+                if scam.is_some() {
+                    "Open anyway"
+                } else {
+                    "Visit site"
+                },
+                if scam.is_some() {
+                    Kind::Danger
+                } else {
+                    Kind::Primary
+                },
                 Some(Message::Dialog(Event::Leave(true)))
             ),
         ]

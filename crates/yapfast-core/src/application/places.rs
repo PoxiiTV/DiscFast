@@ -138,6 +138,19 @@ impl Application {
     /// server's and its categories' menus offer what this account may do
     /// there, as Discord's do.
     pub fn menu_choices(&self, id: &str) -> Vec<MenuChoice> {
+        let mut choices = self.place_choices(id);
+        // DiscFast+'s export, at the end, before the conversation's id.
+        if self.state.can_export(id) && !self.state.is_category(id) {
+            let at = choices
+                .iter()
+                .position(|choice| *choice == MenuChoice::CopyId)
+                .unwrap_or(choices.len());
+            choices.insert(at, MenuChoice::ExportChat);
+        }
+        choices
+    }
+
+    fn place_choices(&self, id: &str) -> Vec<MenuChoice> {
         let listed = self.state.menu_choices(id);
         if self.state.preview {
             return listed;

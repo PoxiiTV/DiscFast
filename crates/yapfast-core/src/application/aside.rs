@@ -74,7 +74,7 @@ impl AppState {
     /// Why files dropped on the thread beside can't go with its next
     /// message, if they can't.
     pub fn aside_drop_refusal(&self, paths: &[PathBuf]) -> Option<chat::Refusal> {
-        let limit = self.aside_room().map_or(0, |room| room.upload_limit);
+        let limit = self.aside_room().map_or(0, |room| self.file_limit(room));
         chat::Refusal::of(paths, self.aside_staged().len(), limit)
     }
 

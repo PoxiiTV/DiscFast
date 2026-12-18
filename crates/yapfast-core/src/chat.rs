@@ -456,6 +456,9 @@ pub struct OutgoingFile {
     pub name: String,
     /// Marked as a spoiler, which only Discord keeps.
     pub spoiler: bool,
+    /// DiscFast+'s big files: larger than Discord takes here, it goes to a
+    /// file host and the message carries its link.
+    pub linked: bool,
 }
 
 impl From<&Staged> for OutgoingFile {
@@ -464,6 +467,7 @@ impl From<&Staged> for OutgoingFile {
             path: file.path.clone(),
             name: file.name.clone(),
             spoiler: file.spoiler,
+            linked: false,
         }
     }
 }
@@ -478,6 +482,7 @@ impl From<PathBuf> for OutgoingFile {
                 .into_owned(),
             path,
             spoiler: false,
+            linked: false,
         }
     }
 }
@@ -2143,6 +2148,16 @@ pub struct VoiceMessage {
     pub waveform: Arc<[u8]>,
 }
 
+/// A voice message's transcript, as it's made.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum Transcript {
+    /// The model downloading, the first time: the percent done.
+    Fetching(u8),
+    Working,
+    Done(String),
+    Failed(String),
+}
+
 /// The voice message playing, or paused, in the conversation view.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct VoicePlayback {
@@ -2771,6 +2786,12 @@ pub enum Command {
         item: String,
         speakers: Option<String>,
         tuning: VoiceTuning,
+    },
+    /// DiscFast+: turn a voice message into words, on this computer;
+    /// [`Event::Transcript`] follows as it goes.
+    TranscribeVoiceMessage {
+        room: String,
+        item: String,
     },
     /// Move a voice message to `at_ms` into its recording, playing or
     /// paused as it was; in place of any other, it loads to wait there
@@ -3571,6 +3592,22 @@ pub enum DiscordCommand {
         reply: Option<String>,
         quiet_reply: bool,
     },
+    /// DiscFast+: a scheduled message whose time came, sent to its room
+    /// whether or not it's open; [`Event::ScheduledSent`] follows.
+    SendScheduled {
+        id: String,
+        room: String,
+        body: String,
+    },
+    /// DiscFast+: save a conversation whole into `folder`;
+    /// [`Event::ExportProgress`] follows as it goes, and [`Event::Exported`]
+    /// at its end.
+    ExportChat {
+        room: String,
+        title: String,
+        folder: PathBuf,
+    },
+    StopExport,
     /// The members of a Discord role in the room's server, as far as they're known;
     /// [`Event::RoleMembers`] follows.
     RoleMembers {
@@ -5114,6 +5151,7 @@ impl Command {
             | Command::ViewImage { room, .. }
             | Command::PlayVideo { room, .. }
             | Command::PlayVoiceMessage { room, .. }
+            | Command::TranscribeVoiceMessage { room, .. }
             | Command::MoveVoiceMessage { room, .. }
             | Command::Typing { room, .. }
             | Command::MarkRead { room, .. }
@@ -5231,6 +5269,18 @@ pub enum Event {
         room: String,
         result: Result<(), String>,
     },
+    /// A scheduled message was sent, or why it couldn't be.
+    ScheduledSent {
+        id: String,
+        result: Result<(), String>,
+    },
+    /// How far the chat export has gone.
+    ExportProgress {
+        messages: usize,
+        files: usize,
+    },
+    /// The export's page to open, or why it couldn't be made.
+    Exported(Result<String, String>),
     Voice(voice::State),
     /// A profile [`DiscordCommand::Profile`] asked for, or why Discord didn't give it.
     Profile {
@@ -5344,6 +5394,11 @@ pub enum Event {
     /// The voice message [`Command::PlayVoiceMessage`] plays, as it
     /// changes; none once it stops.
     VoiceMessage(Option<VoicePlayback>),
+    /// How a voice message's transcript goes, by its item.
+    Transcript {
+        item: String,
+        transcript: Transcript,
+    },
     /// An image [`Command::ViewImage`] asked for, or why it can't show.
     Image {
         request: u64,

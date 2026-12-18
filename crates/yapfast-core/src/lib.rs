@@ -105,6 +105,8 @@ pub use yapfast_plugins::tweaks;
 
 pub mod themes;
 #[cfg(feature = "discord")]
+pub mod transcribe;
+#[cfg(feature = "discord")]
 pub mod video;
 #[cfg(feature = "discord")]
 pub mod video_player;
@@ -134,6 +136,16 @@ pub fn default_directory() -> anyhow::Result<std::path::PathBuf> {
         .context("could not find an application data directory; pass --data-dir")
 }
 
+/// DiscFast's folder in the person's Documents, where exports and their own
+/// sounds go; the data folder without Documents.
+pub fn documents_folder() -> std::path::PathBuf {
+    directories::UserDirs::new()
+        .and_then(|dirs| dirs.document_dir().map(std::path::Path::to_path_buf))
+        .map(|documents| documents.join("DiscFast"))
+        .or_else(|| default_directory().ok())
+        .unwrap_or_else(|| std::path::PathBuf::from("DiscFast"))
+}
+
 /// The person's Pictures folder, as the desktop names it: the XDG user
 /// directory on Linux, and the known folder on Windows and macOS, which
 /// follows a Pictures folder moved to OneDrive.
@@ -158,6 +170,7 @@ pub fn keep_discord_files(root: &std::path::Path) {
     }
     yapfast_discord::cookies::keep_in(root.join("discord-cookies.json"));
     yapfast_discord::cache::keep_in(root.join("discord-account.json"));
+    transcribe::keep_in(root);
 }
 
 /// Check linked native services without a session, network request or audio device.
